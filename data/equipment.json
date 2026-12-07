@@ -1,0 +1,82 @@
+{
+  "iron_blade": {
+    "name": "Iron Broadsword",
+    "slot": "weapon",
+    "tier": 1,
+    "unlocked_by_default": true,
+    "unlock_cost": 0,
+    "buy_price": 40,
+    "stat_bonuses": { "atk": 6 },
+    "description": "Reliable forged steel blade (+6 ATK)."
+  },
+  "oak_staff": {
+    "name": "Runed Oak Staff",
+    "slot": "weapon",
+    "tier": 1,
+    "unlocked_by_default": true,
+    "unlock_cost": 0,
+    "buy_price": 40,
+    "stat_bonuses": { "mag": 6, "max_mp": 10 },
+    "description": "Channels arcane energy (+6 MAG, +10 MP)."
+  },
+  "leather_vest": {
+    "name": "Reinforced Jerkin",
+    "slot": "armor",
+    "tier": 1,
+    "unlocked_by_default": true,
+    "unlock_cost": 0,
+    "buy_price": 35,
+    "stat_bonuses": { "def": 5, "max_hp": 20 },
+    "description": "Supple boiled leather (+5 DEF, +20 HP)."
+  },
+  "swift_boots": {
+    "name": "Windrunner Boots",
+    "slot": "accessory",
+    "tier": 1,
+    "unlocked_by_default": true,
+    "unlock_cost": 0,
+    "buy_price": 50,
+    "stat_bonuses": { "speed": 3 },
+    "description": "Lightens your step on the CTB timeline (+3 SPD)."
+  },
+  "mythril_saber": {
+    "name": "Mythril Saber",
+    "slot": "weapon",
+    "tier": 2,
+    "unlocked_by_default": false,
+    "unlock_cost": 90,
+    "buy_price": 95,
+    "stat_bonuses": { "atk": 13, "speed": 2 },
+    "description": "Featherlight alloy blade (+13 ATK, +2 SPD)."
+  },
+  "chrono_orb": {
+    "name": "Chrono Pendulum",
+    "slot": "accessory",
+    "tier": 2,
+    "unlocked_by_default": false,
+    "unlock_cost": 110,
+    "buy_price": 110,
+    "stat_bonuses": { "mag": 8, "speed": 4 },
+    "description": "Warps local time around the wearer (+8 MAG, +4 SPD)."
+  },
+  "aegis_plate": {
+    "name": "Aegis Brigandine",
+    "slot": "armor",
+    "tier": 2,
+    "unlocked_by_default": false,
+    "unlock_cost": 100,
+    "buy_price": 105,
+    "stat_bonuses": { "def": 11, "max_hp": 45 },
+    "description": "Heavy warded plates (+11 DEF, +45 HP)."
+  },
+  "astral_greatsword": {
+    "name": "Astral Greatsword",
+    "slot": "weapon",
+    "tier": 3,
+    "unlocked_by_default": false,
+    "unlock_cost": 175,
+    "buy_price": 180,
+    "stat_bonuses": { "atk": 22, "mag": 8, "speed": 3 },
+    "description": "Starforged relic (+22 ATK, +8 MAG, +3 SPD)."
+  }
+}

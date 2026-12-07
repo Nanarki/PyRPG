@@ -1,0 +1,92 @@
+{
+  "slash": {
+    "name": "Slash",
+    "type": "physical",
+    "mp_cost": 0,
+    "power": 1.0,
+    "delay_multiplier": 1.0,
+    "target": "single_enemy",
+    "ctb_shift_target": 0,
+    "description": "A balanced sword strike with standard turn recovery."
+  },
+  "quick_jab": {
+    "name": "Quick Jab",
+    "type": "physical",
+    "mp_cost": 4,
+    "power": 0.75,
+    "delay_multiplier": 0.6,
+    "target": "single_enemy",
+    "ctb_shift_target": 0,
+    "description": "A fast strike that lets the user act again much sooner."
+  },
+  "delay_strike": {
+    "name": "Pommel Bash",
+    "type": "physical",
+    "mp_cost": 8,
+    "power": 1.15,
+    "delay_multiplier": 1.1,
+    "target": "single_enemy",
+    "ctb_shift_target": 35,
+    "description": "Deals solid damage and pushes the target back in the turn order."
+  },
+  "lionheart_cleave": {
+    "name": "Lionheart Cleave",
+    "type": "physical",
+    "mp_cost": 16,
+    "power": 1.35,
+    "delay_multiplier": 1.45,
+    "target": "all_enemies",
+    "ctb_shift_target": 0,
+    "description": "Heavy sweeping strike hitting all foes, with longer recovery."
+  },
+  "chrono_bolt": {
+    "name": "Chrono Bolt",
+    "type": "magical",
+    "mp_cost": 6,
+    "power": 1.25,
+    "delay_multiplier": 1.0,
+    "target": "single_enemy",
+    "ctb_shift_target": 0,
+    "description": "Focused arcane blast scaling with Magic."
+  },
+  "haste_pulse": {
+    "name": "Haste Pulse",
+    "type": "control",
+    "mp_cost": 12,
+    "power": 0.0,
+    "delay_multiplier": 0.85,
+    "target": "single_ally",
+    "ctb_shift_target": -35,
+    "description": "Pulls an ally's next turn forward on the CTB timeline."
+  },
+  "slow_field": {
+    "name": "Slow Field",
+    "type": "control",
+    "mp_cost": 15,
+    "power": 0.0,
+    "delay_multiplier": 1.15,
+    "target": "all_enemies",
+    "ctb_shift_target": 28,
+    "description": "Distorts time around all enemies, delaying their upcoming turns."
+  },
+  "mend_light": {
+    "name": "Mend Light",
+    "type": "heal",
+    "mp_cost": 10,
+    "power": 1.5,
+    "delay_multiplier": 0.95,
+    "target": "single_ally",
+    "ctb_shift_target": 0,
+    "description": "Restores HP to a single ally."
+  },
+  "radiant_wave": {
+    "name": "Radiant Wave",
+    "type": "heal",
+    "mp_cost": 18,
+    "power": 1.1,
+    "delay_multiplier": 1.25,
+    "target": "all_allies",
+    "ctb_shift_target": 0,
+    "description": "Restores moderate HP to the entire party."
+  }
+}

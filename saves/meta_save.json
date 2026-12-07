@@ -1,0 +1,19 @@
+{
+  "astral_shards": 133,
+  "max_party_slots": 3,
+  "unlocked_jobs": [
+    "warrior",
+    "cleric",
+    "chronomancer"
+  ],
+  "unlocked_summons": [],
+  "unlocked_equipment": [
+    "iron_blade",
+    "leather_vest",
+    "oak_staff",
+    "swift_boots"
+  ],
+  "runs_played": 0,
+  "runs_won": 0,
+  "dungeons_cleared": 0
+}

@@ -1,0 +1,86 @@
+{
+  "health_potion": {
+    "name": "Health Potion",
+    "category": "consumable",
+    "effect_type": "heal_hp",
+    "power": 65,
+    "delay_multiplier": 0.75,
+    "target": "single_ally",
+    "buy_price": 25,
+    "sell_value": 12,
+    "description": "Restores 65 HP to one ally with fast CTB recovery."
+  },
+  "hi_potion": {
+    "name": "Hi-Potion",
+    "category": "consumable",
+    "effect_type": "heal_hp",
+    "power": 160,
+    "delay_multiplier": 0.8,
+    "target": "single_ally",
+    "buy_price": 65,
+    "sell_value": 30,
+    "description": "Restores 160 HP to one ally."
+  },
+  "mana_tonic": {
+    "name": "Mana Tonic",
+    "category": "consumable",
+    "effect_type": "heal_mp",
+    "power": 30,
+    "delay_multiplier": 0.75,
+    "target": "single_ally",
+    "buy_price": 30,
+    "sell_value": 15,
+    "description": "Restores 30 MP to one ally with fast CTB recovery."
+  },
+  "aether_elixir": {
+    "name": "Aether Elixir",
+    "category": "consumable",
+    "effect_type": "heal_both",
+    "hp_power": 90,
+    "mp_power": 25,
+    "delay_multiplier": 0.85,
+    "target": "single_ally",
+    "buy_price": 95,
+    "sell_value": 45,
+    "description": "Restores 90 HP and 25 MP to one ally."
+  },
+  "phoenix_ash": {
+    "name": "Phoenix Ash",
+    "category": "consumable",
+    "effect_type": "revive",
+    "power": 0.45,
+    "delay_multiplier": 0.9,
+    "target": "dead_ally",
+    "buy_price": 75,
+    "sell_value": 35,
+    "description": "Revives a fallen ally with 45% of their max HP."
+  },
+  "crimson_herb": {
+    "name": "Crimson Herb",
+    "category": "material",
+    "buy_price": 0,
+    "sell_value": 10,
+    "description": "Medicinal wild leaf. Alchemy base for healing brews."
+  },
+  "beast_fang": {
+    "name": "Beast Fang",
+    "category": "material",
+    "buy_price": 0,
+    "sell_value": 14,
+    "description": "Razor-sharp fang dropped by beasts. Used in Alchemy."
+  },
+  "aether_dust": {
+    "name": "Aether Dust",
+    "category": "material",
+    "buy_price": 0,
+    "sell_value": 18,
+    "description": "Glowing arcane powder from spirits. Used in Alchemy."
+  },
+  "golem_core": {
+    "name": "Golem Core",
+    "category": "material",
+    "buy_price": 0,
+    "sell_value": 35,
+    "description": "Dense runic heart from dungeon guardians. Rare Alchemy catalyst."
+  }
+}

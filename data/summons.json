@@ -1,0 +1,50 @@
+{
+  "ignis_warden": {
+    "name": "Summon: Ignis",
+    "unlocked_by_default": false,
+    "unlock_cost": 140,
+    "description": "Calls the Warden of Cinders to scorch all enemies with heavy recovery.",
+    "ability": {
+      "name": "Summon: Ignis",
+      "type": "magical",
+      "mp_cost": 26,
+      "power": 2.2,
+      "delay_multiplier": 1.65,
+      "target": "all_enemies",
+      "ctb_shift_target": 15,
+      "description": "Deals massive fire damage to all foes and delays their turns."
+    }
+  },
+  "aeon_weaver": {
+    "name": "Summon: Aeon",
+    "unlocked_by_default": false,
+    "unlock_cost": 180,
+    "description": "Bends the CTB timeline, pulling every ally's next turn sharply forward.",
+    "ability": {
+      "name": "Summon: Aeon",
+      "type": "control",
+      "mp_cost": 24,
+      "power": 0.0,
+      "delay_multiplier": 1.5,
+      "target": "all_allies",
+      "ctb_shift_target": -45,
+      "description": "Accelerates the entire party on the CTB timeline."
+    }
+  },
+  "sylph_seraph": {
+    "name": "Summon: Sylph",
+    "unlocked_by_default": false,
+    "unlock_cost": 120,
+    "description": "Restores substantial HP to all allies and slightly hastens their recovery.",
+    "ability": {
+      "name": "Summon: Sylph",
+      "type": "heal",
+      "mp_cost": 22,
+      "power": 1.85,
+      "delay_multiplier": 1.4,
+      "target": "all_allies",
+      "ctb_shift_target": -15,
+      "description": "Heals the whole party and pulls their turns forward."
+    }
+  }
+}
