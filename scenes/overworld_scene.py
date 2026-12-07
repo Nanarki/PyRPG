@@ -56,6 +56,7 @@ class OverworldScene(BaseScene):
         self.jobs_data = load_json_data("jobs.json")
         self.items_data = load_json_data("items.json")
         self.equipment_data = load_json_data("equipment.json")
+        self.enemies_data = load_json_data("enemies.json")
         self.selected_jobs = selected_jobs or ["warrior", "cleric", "chronomancer", "shadowblade"]
 
         self.meta: MetaState = MetaState.load()
@@ -147,7 +148,8 @@ class OverworldScene(BaseScene):
                 self._quick_use_health_potion()
             elif event.key == pygame.K_b:
                 danger = self.world.get_danger_level(self.player_x, self.player_y)
-                self._start_battle(danger_level=danger, source_poi=None)
+                biome = self.world.get_tile(self.player_x, self.player_y)
+                self._start_battle(danger_level=danger, source_poi=None, biome=biome)
 
     def _quick_use_health_potion(self) -> None:
         injured = [m for m in self.run.party if m.is_alive and m.hp < m.max_hp]
@@ -224,8 +226,8 @@ class OverworldScene(BaseScene):
 
         chance = self.world.get_encounter_chance(self.player_x, self.player_y)
         if chance > 0.0 and self.rng.random() < chance:
-            self.status_msg = "Ambushed by wilderness monsters!"
-            self._start_battle(danger_level=danger, source_poi=None)
+            self.status_msg = f"Ambushed by {tile} monsters!"
+            self._start_battle(danger_level=danger, source_poi=None, biome=tile)
 
     # ==========================================================================
     # POI INTERACTIONS & BATTLE LAUNCHING
@@ -269,8 +271,13 @@ class OverworldScene(BaseScene):
                 )
             )
 
-    def _start_battle(self, danger_level: int, source_poi: PointOfInterest | None) -> None:
-        enemies = self._build_encounter_enemies(danger_level, source_poi)
+    def _start_battle(
+        self,
+        danger_level: int,
+        source_poi: PointOfInterest | None,
+        biome: str = "plains",
+    ) -> None:
+        enemies = self._build_encounter_enemies(danger_level, source_poi, biome=biome)
         merged_abilities = self.run.build_battle_abilities()
 
         def handle_battle_end(outcome: str, rewards: dict[str, Any]) -> None:
@@ -332,96 +339,53 @@ class OverworldScene(BaseScene):
         )
 
     def _build_encounter_enemies(
-        self, danger_level: int, source_poi: PointOfInterest | None
+        self,
+        danger_level: int,
+        source_poi: PointOfInterest | None,
+        biome: str = "plains",
     ) -> list[Battler]:
         scale = 1.18 ** max(0, danger_level - 1)
-        beast_gear_drop = "mythril_saber" if danger_level >= 3 else "twin_dirks"
-        spirit_gear_drop = "chrono_orb" if danger_level >= 3 else "oak_staff"
-
-        enemies = [
-            Battler(
-                id="e1",
-                name=f"Wild Stalker Lv.{danger_level}",
-                team="enemy",
-                job_id="beast",
-                level=danger_level,
-                max_hp=int(105 * scale),
-                hp=int(105 * scale),
-                max_mp=20,
-                mp=20,
-                atk=int(15 * scale),
-                defense=int(9 * scale),
-                mag=6,
-                speed=12 + danger_level,
-                abilities=["quick_jab", "slash"],
-                xp_reward=40 * danger_level,
-                shard_reward=10 * danger_level,
-                jp_reward=8 * danger_level,
-                weaknesses=["sword", "fire"],
-                max_shields=2 + min(2, danger_level // 2),
-                drop_table=[
-                    {"item_id": "beast_fang", "chance": 0.55},
-                    {"item_id": "crimson_herb", "chance": 0.35},
-                    {"item_id": "health_potion", "chance": 0.20},
-                    {"item_id": beast_gear_drop, "chance": 0.16},
-                ],
-            ),
-            Battler(
-                id="e2",
-                name=f"Aether Wisp Lv.{danger_level}",
-                team="enemy",
-                job_id="spirit",
-                level=danger_level,
-                max_hp=int(90 * scale),
-                hp=int(90 * scale),
-                max_mp=35,
-                mp=35,
-                atk=9,
-                defense=int(8 * scale),
-                mag=int(16 * scale),
-                speed=13 + danger_level,
-                abilities=["chrono_bolt", "slow_field"],
-                xp_reward=45 * danger_level,
-                shard_reward=12 * danger_level,
-                jp_reward=9 * danger_level,
-                weaknesses=["light", "time"],
-                max_shields=2 + min(2, danger_level // 2),
-                drop_table=[
-                    {"item_id": "aether_dust", "chance": 0.55},
-                    {"item_id": "mana_tonic", "chance": 0.20},
-                    {"item_id": spirit_gear_drop, "chance": 0.16},
-                ],
-            ),
+        pool = [
+            edef
+            for edef in self.enemies_data.values()
+            if biome in edef.get("biomes", [])
         ]
-        return enemies
+        if not pool:
+            pool = [
+                edef
+                for edef in self.enemies_data.values()
+                if "plains" in edef.get("biomes", [])
+            ]
 
-        if source_poi is not None:
-            boss_title = "Dungeon Warden" if source_poi.poi_type == "dungeon" else "Cavern Alpha"
-            boss_mult = 1.45 if source_poi.poi_type == "dungeon" else 1.25
+        pack_size = 3 if (danger_level >= 3 and self.rng.random() < 0.45) else 2
+        chosen_templates = [self.rng.choice(pool) for _ in range(pack_size)]
+
+        enemies: list[Battler] = []
+        for idx, template in enumerate(chosen_templates):
+            max_hp = int(100 * scale * float(template.get("hp_mult", 1.0)))
             enemies.append(
                 Battler(
-                    id="e_boss",
-                    name=f"{boss_title} Lv.{danger_level}",
+                    id=f"e{idx + 1}",
+                    name=f"{template['name']} Lv.{danger_level}",
                     team="enemy",
-                    job_id="construct",
+                    job_id=template["job_id"],
                     level=danger_level,
-                    max_hp=int(150 * scale * boss_mult),
-                    hp=int(150 * scale * boss_mult),
-                    max_mp=30,
-                    mp=30,
-                    atk=int(18 * scale * boss_mult),
-                    defense=int(12 * scale),
-                    mag=int(12 * scale),
-                    speed=10 + danger_level,
-                    abilities=["delay_strike", "lionheart_cleave"],
-                    xp_reward=80 * danger_level,
-                    shard_reward=25 * danger_level,
-                    jp_reward=18 * danger_level,
-                    drop_table=[
-                        {"item_id": "golem_core", "chance": 0.85},
-                        {"item_id": "aether_elixir", "chance": 0.40},
-                        {"item_id": "titan_gauntlets", "chance": 0.35},
-                    ],
+                    max_hp=max_hp,
+                    hp=max_hp,
+                    max_mp=35,
+                    mp=35,
+                    atk=int(15 * scale * float(template.get("atk_mult", 1.0))),
+                    defense=int(9 * scale * float(template.get("def_mult", 1.0))),
+                    mag=int(13 * scale * float(template.get("mag_mult", 1.0))),
+                    speed=max(6, 11 + danger_level + int(template.get("speed_bonus", 0))),
+                    abilities=list(template.get("abilities", ["slash"])),
+                    xp_reward=int(42 * danger_level * float(template.get("xp_mult", 1.0))),
+                    shard_reward=int(11 * danger_level * float(template.get("shard_mult", 1.0))),
+                    jp_reward=int(9 * danger_level * float(template.get("jp_mult", 1.0))),
+                    weaknesses=list(template.get("weaknesses", ["sword", "time"])),
+                    max_shields=int(template.get("base_shields", 2)) + min(2, danger_level // 2),
+                    drop_table=list(template.get("drop_table", [])),
+                    sprite_name=template.get("sprite"),
                 )
             )
         return enemies
@@ -432,7 +396,6 @@ class OverworldScene(BaseScene):
 
     @staticmethod
     def _wrap_text_lines(text: str, font: pygame.font.Font, max_width: int) -> list[str]:
-        """Wrap text by pixel width so HUD banners never overflow into the minimap."""
         words = text.split(" ")
         lines: list[str] = []
         current = ""
@@ -478,8 +441,22 @@ class OverworldScene(BaseScene):
         sx: int,
         sy: int,
     ) -> None:
-        rect = pygame.Rect(sx, sy, TILE_SIZE, TILE_SIZE)
+        tile_size = (TILE_SIZE, TILE_SIZE)
 
+        if terrain == "plains":
+            tile_name = "plains.png" if (col + row) % 2 == 0 else "plains_alt.png"
+        elif terrain == "water":
+            wave_phase = (int(self.anim_time * 2.0) + col + row) % 2
+            tile_name = "water.png" if wave_phase == 0 else "water_alt.png"
+        else:
+            tile_name = f"{terrain}.png"
+
+        tile_surf = AssetLoader.get_tile(tile_name, size=tile_size)
+        if tile_surf is not None:
+            surface.blit(tile_surf, (sx, sy))
+            return
+
+        rect = pygame.Rect(sx, sy, TILE_SIZE, TILE_SIZE)
         if terrain == "plains":
             color = TERRAIN_COLORS["plains"] if (col + row) % 2 == 0 else TERRAIN_COLORS["plains_alt"]
             pygame.draw.rect(surface, color, rect)
@@ -521,20 +498,26 @@ class OverworldScene(BaseScene):
 
             sx = int(poi.x * TILE_SIZE - self.cam_x)
             sy = int(poi.y * TILE_SIZE - self.cam_y)
-            color = COLORS["text_muted"] if poi.cleared else POI_COLORS[poi.poi_type]
 
-            marker_rect = pygame.Rect(sx + 4, sy + 4, TILE_SIZE - 8, TILE_SIZE - 8)
-            if poi.poi_type == "town":
-                pygame.draw.rect(surface, color, marker_rect, border_radius=6)
-                pygame.draw.rect(surface, COLORS["bg_dark"], marker_rect, width=2, border_radius=6)
-            elif poi.poi_type == "cave":
-                pygame.draw.circle(surface, color, (sx + TILE_SIZE // 2, sy + TILE_SIZE // 2), TILE_SIZE // 2 - 4)
-                pygame.draw.circle(surface, COLORS["bg_dark"], (sx + TILE_SIZE // 2, sy + TILE_SIZE // 2), 6)
-            elif poi.poi_type == "dungeon":
-                cx, cy = sx + TILE_SIZE // 2, sy + TILE_SIZE // 2
-                diamond = [(cx, sy + 3), (sx + TILE_SIZE - 3, cy), (cx, sy + TILE_SIZE - 3), (sx + 3, cy)]
-                pygame.draw.polygon(surface, color, diamond)
-                pygame.draw.polygon(surface, COLORS["bg_dark"], diamond, width=2)
+            poi_surf = AssetLoader.get_tile(f"poi_{poi.poi_type}.png", size=(TILE_SIZE, TILE_SIZE))
+            if poi_surf is not None:
+                if poi.cleared:
+                    poi_surf = AssetLoader.get_ko_sprite(poi_surf)
+                surface.blit(poi_surf, (sx, sy))
+            else:
+                color = COLORS["text_muted"] if poi.cleared else POI_COLORS[poi.poi_type]
+                marker_rect = pygame.Rect(sx + 4, sy + 4, TILE_SIZE - 8, TILE_SIZE - 8)
+                if poi.poi_type == "town":
+                    pygame.draw.rect(surface, color, marker_rect, border_radius=6)
+                    pygame.draw.rect(surface, COLORS["bg_dark"], marker_rect, width=2, border_radius=6)
+                elif poi.poi_type == "cave":
+                    pygame.draw.circle(surface, color, (sx + TILE_SIZE // 2, sy + TILE_SIZE // 2), TILE_SIZE // 2 - 4)
+                    pygame.draw.circle(surface, COLORS["bg_dark"], (sx + TILE_SIZE // 2, sy + TILE_SIZE // 2), 6)
+                elif poi.poi_type == "dungeon":
+                    cx, cy = sx + TILE_SIZE // 2, sy + TILE_SIZE // 2
+                    diamond = [(cx, sy + 3), (sx + TILE_SIZE - 3, cy), (cx, sy + TILE_SIZE - 3), (sx + 3, cy)]
+                    pygame.draw.polygon(surface, color, diamond)
+                    pygame.draw.polygon(surface, COLORS["bg_dark"], diamond, width=2)
 
             tag_text = f"{poi.name} (Lv.{poi.danger_level})" if poi.poi_type != "town" else poi.name
             label_surf = self.small_font.render(tag_text, True, COLORS["text_light"])
@@ -565,7 +548,6 @@ class OverworldScene(BaseScene):
             pygame.draw.rect(surface, (245, 248, 255), body, width=2, border_radius=8)
 
     def _draw_hud(self, surface: pygame.Surface) -> None:
-        # Leave a clean 12px gap before the minimap frame on the top-right
         mm_w = self.minimap_surface.get_width()
         minimap_left = SCREEN_WIDTH - mm_w - 22
         bar_w = max(400, minimap_left - 26)

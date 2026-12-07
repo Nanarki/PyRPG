@@ -179,5 +179,38 @@
     "target": "all_enemies",
     "ctb_shift_target": 18,
     "description": "Strikes every enemy from the shadows [Dagger] and disrupts their turn order."
+  },
+  "ember_flare": {
+    "name": "Ember Flare",
+    "type": "magical",
+    "element": "fire",
+    "mp_cost": 9,
+    "power": 1.3,
+    "delay_multiplier": 1.0,
+    "target": "single_enemy",
+    "ctb_shift_target": 0,
+    "description": "Scorches a single target with concentrated flame [Fire]."
+  },
+  "frost_shard": {
+    "name": "Frost Shard",
+    "type": "magical",
+    "element": "ice",
+    "mp_cost": 9,
+    "power": 1.25,
+    "delay_multiplier": 0.95,
+    "target": "single_enemy",
+    "ctb_shift_target": 15,
+    "description": "Pierces a foe with glacial ice [Ice] and chills their turn order."
+  },
+  "arc_spark": {
+    "name": "Arc Spark",
+    "type": "magical",
+    "element": "lightning",
+    "mp_cost": 10,
+    "power": 1.3,
+    "delay_multiplier": 0.9,
+    "target": "single_enemy",
+    "ctb_shift_target": 0,
+    "description": "Strikes a target with high-voltage lightning [Lightning]."
   }
 }

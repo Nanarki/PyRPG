@@ -168,6 +168,7 @@ class BattleScene(BaseScene):
                     {"item_id": "beast_fang", "chance": 0.65},
                     {"item_id": "twin_dirks", "chance": 0.25},
                 ],
+                sprite_name="enemy_beast.png",
             ),
             Battler(
                 id="e2",
@@ -193,6 +194,7 @@ class BattleScene(BaseScene):
                     {"item_id": "golem_core", "chance": 0.5},
                     {"item_id": "titan_gauntlets", "chance": 0.25},
                 ],
+                sprite_name="enemy_construct.png",
             ),
         ]
 
@@ -536,6 +538,11 @@ class BattleScene(BaseScene):
     # ==========================================================================
 
     def _resolve_unit_sprite(self, unit: Battler) -> pygame.Surface | None:
+        if unit.sprite_name:
+            custom = AssetLoader.get_sprite(unit.sprite_name)
+            if custom is not None:
+                return custom
+
         if unit.team == "party":
             return AssetLoader.get_sprite(f"{unit.job_id}.png")
 
@@ -712,7 +719,6 @@ class BattleScene(BaseScene):
             pygame.Rect(bar_rect.x, bar_rect.y, int(bar_w * hp_ratio), bar_rect.height),
         )
 
-        # Enemy Shield Count + Weakness Badges strip beneath feet
         if is_enemy and unit.is_alive:
             self._draw_enemy_weakness_strip(surface, unit, cx, body_rect.bottom + 6)
 
@@ -739,14 +745,12 @@ class BattleScene(BaseScene):
             surface.blit(brk_surf, brk_surf.get_rect(center=brk_rect.center))
             return
 
-        # Shield badge + 28px badge per weakness
         badge_w = 28
         shield_w = 26
         gap = 3
         total_w = shield_w + gap + len(enemy.weaknesses) * (badge_w + gap) - gap
         start_x = cx - total_w // 2
 
-        # Shield hexagon/badge
         sh_rect = pygame.Rect(start_x, top_y, shield_w, 18)
         pygame.draw.rect(surface, (36, 62, 96), sh_rect, border_radius=4)
         pygame.draw.rect(surface, (110, 215, 255), sh_rect, width=1, border_radius=4)
@@ -918,7 +922,6 @@ class BattleScene(BaseScene):
             )
             surface.blit(df_lbl, df_lbl.get_rect(center=self.tab_defend_rect.center))
 
-            # Boost Point Selector Widget ([Q/-] Boost: X [E/+])
             if self.command_mode == "abilities":
                 pygame.draw.rect(surface, (42, 48, 68), self.boost_minus_rect, border_radius=6)
                 pygame.draw.rect(surface, (42, 48, 68), self.boost_plus_rect, border_radius=6)
@@ -1044,7 +1047,6 @@ class BattleScene(BaseScene):
             wait_surf = self.header_font.render("Enemy Turn...", True, COLORS["text_muted"])
             surface.blit(wait_surf, (cmd_panel.x + 20, cmd_panel.y + 20))
 
-        # Right Panel: Party HP, MP & BP Pips Status Cards
         status_panel = pygame.Rect(646, hud_top, SCREEN_WIDTH - 666, hud_height)
         pygame.draw.rect(surface, COLORS["panel_bg"], status_panel, border_radius=10)
         pygame.draw.rect(surface, COLORS["panel_border"], status_panel, width=2, border_radius=10)
@@ -1066,7 +1068,6 @@ class BattleScene(BaseScene):
             name_surf = self.small_font.render(f"{member.name} (Lv.{member.level})", True, name_color)
             surface.blit(name_surf, (card_rect.x + 12, card_rect.y + 4))
 
-            # Draw 5 Boost Point (BP) diamonds beneath hero name
             queued_spend = self.boost_level if is_active else 0
             self._draw_bp_pips(surface, card_rect.x + 12, card_rect.y + 22, member.bp, member.max_bp, queued_spend)
 

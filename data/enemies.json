@@ -1,0 +1,255 @@
+{
+  "meadow_stalker": {
+    "name": "Meadow Stalker",
+    "job_id": "beast",
+    "sprite": "enemy_beast.png",
+    "biomes": ["plains", "road"],
+    "hp_mult": 1.0,
+    "atk_mult": 1.0,
+    "def_mult": 0.95,
+    "mag_mult": 0.6,
+    "speed_bonus": 1,
+    "abilities": ["quick_jab", "slash"],
+    "weaknesses": ["sword", "fire"],
+    "base_shields": 2,
+    "xp_mult": 1.0,
+    "shard_mult": 1.0,
+    "jp_mult": 1.0,
+    "drop_table": [
+      { "item_id": "beast_fang", "chance": 0.55 },
+      { "item_id": "crimson_herb", "chance": 0.35 },
+      { "item_id": "health_potion", "chance": 0.20 }
+    ]
+  },
+  "wayfarer_bandit": {
+    "name": "Wayfarer Bandit",
+    "job_id": "shadowblade",
+    "sprite": "shadowblade.png",
+    "biomes": ["plains", "road"],
+    "hp_mult": 0.95,
+    "atk_mult": 1.1,
+    "def_mult": 0.9,
+    "mag_mult": 0.7,
+    "speed_bonus": 3,
+    "abilities": ["quick_jab", "delay_strike"],
+    "weaknesses": ["sword", "ice"],
+    "base_shields": 3,
+    "xp_mult": 1.1,
+    "shard_mult": 1.1,
+    "jp_mult": 1.1,
+    "drop_table": [
+      { "item_id": "health_potion", "chance": 0.30 },
+      { "item_id": "twin_dirks", "chance": 0.18 }
+    ]
+  },
+  "aether_wisp": {
+    "name": "Aether Wisp",
+    "job_id": "spirit",
+    "sprite": "enemy_spirit.png",
+    "biomes": ["plains", "forest", "sand", "cave"],
+    "hp_mult": 0.85,
+    "atk_mult": 0.65,
+    "def_mult": 0.85,
+    "mag_mult": 1.25,
+    "speed_bonus": 2,
+    "abilities": ["chrono_bolt", "slow_field"],
+    "weaknesses": ["light", "time"],
+    "base_shields": 2,
+    "xp_mult": 1.05,
+    "shard_mult": 1.15,
+    "jp_mult": 1.05,
+    "drop_table": [
+      { "item_id": "aether_dust", "chance": 0.60 },
+      { "item_id": "mana_tonic", "chance": 0.25 }
+    ]
+  },
+  "moss_treant": {
+    "name": "Moss Treant",
+    "job_id": "construct",
+    "sprite": "enemy_construct.png",
+    "biomes": ["forest"],
+    "hp_mult": 1.35,
+    "atk_mult": 1.1,
+    "def_mult": 1.25,
+    "mag_mult": 0.85,
+    "speed_bonus": -2,
+    "abilities": ["delay_strike", "mend_light"],
+    "weaknesses": ["fire", "sword"],
+    "base_shields": 4,
+    "xp_mult": 1.25,
+    "shard_mult": 1.2,
+    "jp_mult": 1.2,
+    "drop_table": [
+      { "item_id": "crimson_herb", "chance": 0.70 },
+      { "item_id": "oak_staff", "chance": 0.20 }
+    ]
+  },
+  "timberwolf": {
+    "name": "Timberwolf",
+    "job_id": "beast",
+    "sprite": "enemy_beast.png",
+    "biomes": ["forest"],
+    "hp_mult": 1.0,
+    "atk_mult": 1.15,
+    "def_mult": 0.9,
+    "mag_mult": 0.6,
+    "speed_bonus": 3,
+    "abilities": ["quick_jab", "phantom_flurry"],
+    "weaknesses": ["fire", "dagger"],
+    "base_shields": 3,
+    "xp_mult": 1.1,
+    "shard_mult": 1.05,
+    "jp_mult": 1.1,
+    "drop_table": [
+      { "item_id": "beast_fang", "chance": 0.65 },
+      { "item_id": "crimson_herb", "chance": 0.35 }
+    ]
+  },
+  "dune_scorpion": {
+    "name": "Dune Scorpion",
+    "job_id": "beast",
+    "sprite": "enemy_beast.png",
+    "biomes": ["sand"],
+    "hp_mult": 1.1,
+    "atk_mult": 1.2,
+    "def_mult": 1.15,
+    "mag_mult": 0.6,
+    "speed_bonus": 1,
+    "abilities": ["quick_jab", "delay_strike"],
+    "weaknesses": ["ice", "dagger"],
+    "base_shields": 3,
+    "xp_mult": 1.15,
+    "shard_mult": 1.15,
+    "jp_mult": 1.15,
+    "drop_table": [
+      { "item_id": "beast_fang", "chance": 0.60 },
+      { "item_id": "swift_boots", "chance": 0.16 }
+    ]
+  },
+  "mirage_djinn": {
+    "name": "Mirage Djinn",
+    "job_id": "spirit",
+    "sprite": "enemy_spirit.png",
+    "biomes": ["sand"],
+    "hp_mult": 0.95,
+    "atk_mult": 0.75,
+    "def_mult": 0.9,
+    "mag_mult": 1.35,
+    "speed_bonus": 3,
+    "abilities": ["ember_flare", "haste_pulse"],
+    "weaknesses": ["ice", "time"],
+    "base_shields": 3,
+    "xp_mult": 1.2,
+    "shard_mult": 1.25,
+    "jp_mult": 1.2,
+    "drop_table": [
+      { "item_id": "aether_dust", "chance": 0.65 },
+      { "item_id": "chrono_orb", "chance": 0.16 }
+    ]
+  },
+  "granite_golem": {
+    "name": "Granite Golem",
+    "job_id": "construct",
+    "sprite": "enemy_construct.png",
+    "biomes": ["mountain", "dungeon"],
+    "hp_mult": 1.45,
+    "atk_mult": 1.25,
+    "def_mult": 1.4,
+    "mag_mult": 0.7,
+    "speed_bonus": -2,
+    "abilities": ["delay_strike", "aegis_bash"],
+    "weaknesses": ["dagger", "lightning"],
+    "base_shields": 4,
+    "xp_mult": 1.35,
+    "shard_mult": 1.35,
+    "jp_mult": 1.3,
+    "drop_table": [
+      { "item_id": "golem_core", "chance": 0.65 },
+      { "item_id": "aegis_plate", "chance": 0.18 }
+    ]
+  },
+  "crag_wyvern": {
+    "name": "Crag Wyvern",
+    "job_id": "beast",
+    "sprite": "enemy_boss.png",
+    "biomes": ["mountain"],
+    "hp_mult": 1.3,
+    "atk_mult": 1.3,
+    "def_mult": 1.1,
+    "mag_mult": 1.15,
+    "speed_bonus": 2,
+    "abilities": ["ember_flare", "lionheart_cleave"],
+    "weaknesses": ["ice", "lightning"],
+    "base_shields": 4,
+    "xp_mult": 1.4,
+    "shard_mult": 1.4,
+    "jp_mult": 1.35,
+    "drop_table": [
+      { "item_id": "beast_fang", "chance": 0.75 },
+      { "item_id": "mythril_saber", "chance": 0.18 }
+    ]
+  },
+  "frost_harpy": {
+    "name": "Frost Harpy",
+    "job_id": "spirit",
+    "sprite": "enemy_spirit.png",
+    "biomes": ["mountain"],
+    "hp_mult": 0.95,
+    "atk_mult": 0.9,
+    "def_mult": 0.95,
+    "mag_mult": 1.3,
+    "speed_bonus": 4,
+    "abilities": ["frost_shard", "slow_field"],
+    "weaknesses": ["fire", "sword"],
+    "base_shields": 3,
+    "xp_mult": 1.25,
+    "shard_mult": 1.25,
+    "jp_mult": 1.25,
+    "drop_table": [
+      { "item_id": "aether_dust", "chance": 0.65 },
+      { "item_id": "mana_tonic", "chance": 0.30 }
+    ]
+  },
+  "cavern_skitterer": {
+    "name": "Cavern Skitterer",
+    "job_id": "beast",
+    "sprite": "enemy_beast.png",
+    "biomes": ["cave", "dungeon"],
+    "hp_mult": 0.9,
+    "atk_mult": 1.05,
+    "def_mult": 0.85,
+    "mag_mult": 0.6,
+    "speed_bonus": 3,
+    "abilities": ["quick_jab"],
+    "weaknesses": ["dagger", "ice"],
+    "base_shields": 2,
+    "xp_mult": 0.95,
+    "shard_mult": 0.95,
+    "jp_mult": 0.95,
+    "drop_table": [
+      { "item_id": "beast_fang", "chance": 0.55 },
+      { "item_id": "crimson_herb", "chance": 0.35 }
+    ]
+  },
+  "ruin_sentinel": {
+    "name": "Ruin Sentinel",
+    "job_id": "construct",
+    "sprite": "enemy_construct.png",
+    "biomes": ["cave", "dungeon"],
+    "hp_mult": 1.25,
+    "atk_mult": 1.15,
+    "def_mult": 1.25,
+    "mag_mult": 1.0,
+    "speed_bonus": 0,
+    "abilities": ["arc_spark", "delay_strike"],
+    "weaknesses": ["dagger", "lightning"],
+    "base_shields": 3,
+    "xp_mult": 1.2,
+    "shard_mult": 1.2,
+    "jp_mult": 1.2,
+    "drop_table": [
+      { "item_id": "golem_core", "chance": 0.45 },
+      { "item_id": "health_potion", "chance": 0.25 }
+    ]
+  }
+}

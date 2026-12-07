@@ -60,6 +60,7 @@ class Battler:
     jp_reward: int = 0
     drop_table: list[dict[str, Any]] = field(default_factory=list)
     is_defending: bool = False
+    sprite_name: str | None = None
 
     # Octopath-style Weakness Break & Boost Point state
     weaknesses: list[str] = field(default_factory=list)

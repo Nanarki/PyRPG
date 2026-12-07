@@ -54,6 +54,7 @@ class DungeonScene(BaseScene):
         self.jobs_data = load_json_data("jobs.json")
         self.items_data = load_json_data("items.json")
         self.equipment_data = load_json_data("equipment.json")
+        self.enemies_data = load_json_data("enemies.json")
 
         floor_seed = hash((self.run.world_seed, self.poi.id)) & 0x7FFFFFFF
         self.dungeon: DungeonMap = generate_dungeon(
@@ -313,9 +314,9 @@ class DungeonScene(BaseScene):
     def _build_battle_pack(self, dungeon_enemy: DungeonEnemy) -> list[Battler]:
         lvl = dungeon_enemy.danger_level
         scale = 1.18 ** max(0, lvl - 1)
+        is_dungeon = self.poi.poi_type == "dungeon"
 
         if dungeon_enemy.is_boss:
-            is_dungeon = self.poi.poi_type == "dungeon"
             boss_mult = 1.55 if is_dungeon else 1.30
             boss_shields = (6 if is_dungeon else 4) + min(2, lvl // 2)
             boss_gear_pool = (
@@ -325,31 +326,50 @@ class DungeonScene(BaseScene):
             )
             chosen_boss_gear = boss_gear_pool[(lvl + len(self.run.battles_won)) % len(boss_gear_pool)]
 
+            guard_tpl = self.enemies_data.get(
+                "aether_wisp",
+                {
+                    "name": "Aether Wisp",
+                    "job_id": "spirit",
+                    "sprite": "enemy_spirit.png",
+                    "hp_mult": 0.9,
+                    "atk_mult": 0.7,
+                    "def_mult": 0.85,
+                    "mag_mult": 1.25,
+                    "speed_bonus": 2,
+                    "abilities": ["chrono_bolt", "slow_field"],
+                    "weaknesses": ["light", "time"],
+                    "base_shields": 3,
+                    "xp_mult": 1.0,
+                    "shard_mult": 1.0,
+                    "jp_mult": 1.0,
+                    "drop_table": [{"item_id": "aether_dust", "chance": 0.70}],
+                },
+            )
+
             return [
                 Battler(
                     id="e_guard_1",
-                    name=f"Aether Wisp Lv.{lvl}",
+                    name=f"{guard_tpl['name']} Lv.{lvl}",
                     team="enemy",
-                    job_id="spirit",
+                    job_id=guard_tpl["job_id"],
                     level=lvl,
-                    max_hp=int(95 * scale),
-                    hp=int(95 * scale),
+                    max_hp=int(95 * scale * float(guard_tpl.get("hp_mult", 1.0))),
+                    hp=int(95 * scale * float(guard_tpl.get("hp_mult", 1.0))),
                     max_mp=35,
                     mp=35,
-                    atk=10,
-                    defense=int(8 * scale),
-                    mag=int(16 * scale),
-                    speed=13 + lvl,
-                    abilities=["chrono_bolt", "slow_field"],
-                    xp_reward=40 * lvl,
-                    shard_reward=10 * lvl,
-                    jp_reward=9 * lvl,
-                    weaknesses=["light", "time"],
-                    max_shields=3,
-                    drop_table=[
-                        {"item_id": "aether_dust", "chance": 0.70},
-                        {"item_id": "chrono_orb", "chance": 0.20},
-                    ],
+                    atk=int(12 * scale * float(guard_tpl.get("atk_mult", 1.0))),
+                    defense=int(8 * scale * float(guard_tpl.get("def_mult", 1.0))),
+                    mag=int(15 * scale * float(guard_tpl.get("mag_mult", 1.0))),
+                    speed=max(6, 11 + lvl + int(guard_tpl.get("speed_bonus", 0))),
+                    abilities=list(guard_tpl.get("abilities", ["chrono_bolt"])),
+                    xp_reward=int(40 * lvl * float(guard_tpl.get("xp_mult", 1.0))),
+                    shard_reward=int(10 * lvl * float(guard_tpl.get("shard_mult", 1.0))),
+                    jp_reward=int(9 * lvl * float(guard_tpl.get("jp_mult", 1.0))),
+                    weaknesses=list(guard_tpl.get("weaknesses", ["light", "time"])),
+                    max_shields=int(guard_tpl.get("base_shields", 3)),
+                    drop_table=list(guard_tpl.get("drop_table", [])),
+                    sprite_name=guard_tpl.get("sprite"),
                 ),
                 Battler(
                     id="e_boss",
@@ -377,74 +397,66 @@ class DungeonScene(BaseScene):
                         {"item_id": chosen_boss_gear, "chance": 0.65},
                         {"item_id": "chrono_draught", "chance": 0.25 if is_dungeon else 0.0},
                     ],
+                    sprite_name="enemy_boss.png",
                 ),
             ]
+
+        biome_key = "dungeon" if is_dungeon else "cave"
+        pool = [
+            edef
+            for edef in self.enemies_data.values()
+            if biome_key in edef.get("biomes", [])
+        ]
+        if not pool:
+            pool = list(self.enemies_data.values())
 
         mob_gear_pool = ["iron_blade", "bronze_mace", "oak_staff", "twin_dirks", "iron_cuirass", "scholar_robe"]
         if lvl >= 2:
             mob_gear_pool.extend(["aegis_plate", "shadow_cloak", "swift_boots"])
         chosen_mob_gear = mob_gear_pool[(lvl + dungeon_enemy.x + dungeon_enemy.y) % len(mob_gear_pool)]
 
-        arch_weaknesses = {
-            "beast": ["sword", "fire"],
-            "spirit": ["light", "time"],
-            "construct": ["dagger", "lightning"],
-        }
+        pack_size = 3 if (is_dungeon and lvl >= 2) else 2
+        enemies: list[Battler] = []
 
-        return [
-            Battler(
-                id="e1",
-                name=dungeon_enemy.name,
-                team="enemy",
-                job_id=dungeon_enemy.archetype,
-                level=lvl,
-                max_hp=int(115 * scale),
-                hp=int(115 * scale),
-                max_mp=25,
-                mp=25,
-                atk=int(16 * scale),
-                defense=int(10 * scale),
-                mag=int(12 * scale),
-                speed=12 + lvl,
-                abilities=["quick_jab", "slash"] if dungeon_enemy.archetype == "beast" else ["chrono_bolt", "slash"],
-                xp_reward=45 * lvl,
-                shard_reward=12 * lvl,
-                jp_reward=10 * lvl,
-                weaknesses=arch_weaknesses.get(dungeon_enemy.archetype, ["sword", "time"]),
-                max_shields=3 + min(2, lvl // 2),
-                drop_table=[
-                    {"item_id": "beast_fang", "chance": 0.60},
-                    {"item_id": "crimson_herb", "chance": 0.40},
-                    {"item_id": "health_potion", "chance": 0.25},
-                    {"item_id": chosen_mob_gear, "chance": 0.28},
-                ],
-            ),
-            Battler(
-                id="e2",
-                name=f"Cavern Skitterer Lv.{lvl}",
-                team="enemy",
-                job_id="beast",
-                level=lvl,
-                max_hp=int(88 * scale),
-                hp=int(88 * scale),
-                max_mp=15,
-                mp=15,
-                atk=int(14 * scale),
-                defense=int(8 * scale),
-                mag=6,
-                speed=14 + lvl,
-                abilities=["quick_jab"],
-                xp_reward=35 * lvl,
-                shard_reward=9 * lvl,
-                jp_reward=8 * lvl,
-                weaknesses=["dagger", "ice"],
-                max_shields=2 + min(2, lvl // 2),
-                drop_table=[
-                    {"item_id": "aether_dust", "chance": 0.55},
-                    {"item_id": "mana_tonic", "chance": 0.22},
-                ],
-            ),
-        ]
+        for idx in range(pack_size):
+            tpl = pool[(idx + dungeon_enemy.x + dungeon_enemy.y) % len(pool)]
+            drops = list(tpl.get("drop_table", []))
+            if idx == 0:
+                drops.append({"item_id": chosen_mob_gear, "chance": 0.28})
+
+            max_hp = int(110 * scale * float(tpl.get("hp_mult", 1.0)))
+            display_name = (
+                f"{dungeon_enemy.name}"
+                if idx == 0 and dungeon_enemy.name.startswith(("Shadow Stalker", "Aether Wisp", "Ruin Sentinel"))
+                else f"{tpl['name']} Lv.{lvl}"
+            )
+            enemies.append(
+                Battler(
+                    id=f"e{idx + 1}",
+                    name=display_name,
+                    team="enemy",
+                    job_id=tpl["job_id"],
+                    level=lvl,
+                    max_hp=max_hp,
+                    hp=max_hp,
+                    max_mp=30,
+                    mp=30,
+                    atk=int(15 * scale * float(tpl.get("atk_mult", 1.0))),
+                    defense=int(9 * scale * float(tpl.get("def_mult", 1.0))),
+                    mag=int(13 * scale * float(tpl.get("mag_mult", 1.0))),
+                    speed=max(6, 11 + lvl + int(tpl.get("speed_bonus", 0))),
+                    abilities=list(tpl.get("abilities", ["slash"])),
+                    xp_reward=int(42 * lvl * float(tpl.get("xp_mult", 1.0))),
+                    shard_reward=int(11 * lvl * float(tpl.get("shard_mult", 1.0))),
+                    jp_reward=int(9 * lvl * float(tpl.get("jp_mult", 1.0))),
+                    weaknesses=list(tpl.get("weaknesses", ["sword", "time"])),
+                    max_shields=int(tpl.get("base_shields", 3)) + min(2, lvl // 2),
+                    drop_table=drops,
+                    sprite_name=tpl.get("sprite"),
+                )
+            )
+
+        return enemies
 
     def _leave_dungeon(self, exit_msg: str) -> None:
         if self.on_dungeon_exit:
@@ -454,6 +466,26 @@ class DungeonScene(BaseScene):
     # ==========================================================================
     # RENDERING
     # ==========================================================================
+
+    @staticmethod
+    def _wrap_text_lines(text: str, font: pygame.font.Font, max_width: int) -> list[str]:
+        """Wrap text by pixel width so HUD banners never overflow into the minimap."""
+        words = text.split(" ")
+        lines: list[str] = []
+        current = ""
+
+        for word in words:
+            candidate = word if not current else f"{current} {word}"
+            if font.size(candidate)[0] <= max_width:
+                current = candidate
+            else:
+                if current:
+                    lines.append(current)
+                current = word
+
+        if current:
+            lines.append(current)
+        return lines or [text]
 
     def draw(self, surface: pygame.Surface) -> None:
         surface.fill(DUNGEON_COLORS["void"])
@@ -587,12 +619,22 @@ class DungeonScene(BaseScene):
             pygame.draw.rect(surface, (245, 248, 255), body, width=2, border_radius=8)
 
     def _draw_hud(self, surface: pygame.Surface) -> None:
-        top_bar = pygame.Rect(14, 14, SCREEN_WIDTH - 220, 42)
+        mm_w = self.dungeon.width * self.minimap_scale
+        minimap_left = SCREEN_WIDTH - mm_w - 22
+        bar_w = max(400, minimap_left - 26)
+        lines = self._wrap_text_lines(self.status_msg, self.body_font, bar_w - 28)
+
+        line_height = 24
+        bar_h = max(42, 18 + len(lines) * line_height)
+        top_bar = pygame.Rect(14, 14, bar_w, bar_h)
         pygame.draw.rect(surface, COLORS["panel_bg"], top_bar, border_radius=8)
         pygame.draw.rect(surface, COLORS["panel_border"], top_bar, width=1, border_radius=8)
 
-        msg_surf = self.body_font.render(self.status_msg, True, COLORS["text_light"])
-        surface.blit(msg_surf, (top_bar.x + 14, top_bar.y + 11))
+        text_block_h = len(lines) * line_height
+        start_y = top_bar.y + (bar_h - text_block_h) // 2 + 2
+        for idx, line in enumerate(lines):
+            msg_surf = self.body_font.render(line, True, COLORS["text_light"])
+            surface.blit(msg_surf, (top_bar.x + 14, start_y + idx * line_height))
 
         bottom_bar = pygame.Rect(14, SCREEN_HEIGHT - 54, SCREEN_WIDTH - 28, 40)
         pygame.draw.rect(surface, COLORS["panel_bg"], bottom_bar, border_radius=8)
@@ -627,7 +669,7 @@ class DungeonScene(BaseScene):
 
         map_x = frame.x + 4
         map_y = frame.y + 4
-        surface.blit(self.minimap_surface, (map_x, map_y))
+        pygame.draw.rect(surface, DUNGEON_COLORS["void"], pygame.Rect(map_x, map_y, mm_w, mm_h))
 
         for (col, row) in self.revealed:
             tile = self.dungeon.tiles[row][col]

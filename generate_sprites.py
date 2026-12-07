@@ -8,7 +8,9 @@ import pygame
 # Run headless without opening a game window
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
-OUTPUT_DIR = Path(__file__).resolve().parent / "assets" / "sprites"
+ROOT_DIR = Path(__file__).resolve().parent
+SPRITES_DIR = ROOT_DIR / "assets" / "sprites"
+TILES_DIR = ROOT_DIR / "assets" / "tiles"
 
 
 def render_pixel_art(
@@ -34,11 +36,10 @@ def render_pixel_art(
 
 
 # ==============================================================================
-# SPRITE DEFINITIONS (1x NATIVE GRIDS + COLOR PALETTES)
+# CHARACTER & ENEMY SPRITES (assets/sprites/)
 # ==============================================================================
 
 SPRITE_DEFINITIONS: dict[str, dict[str, object]] = {
-    # 16x16 native -> 32x32 px (fits cleanly inside 40x40 Overworld & Dungeon tiles)
     "overworld_hero.png": {
         "scale": 2,
         "palette": {
@@ -70,7 +71,6 @@ SPRITE_DEFINITIONS: dict[str, dict[str, object]] = {
             "..OOOO..OOOO....",
         ],
     },
-    # 24x32 native -> 72x96 px (Vanguard: steel armor, shield on left, sword raised)
     "warrior.png": {
         "scale": 3,
         "palette": {
@@ -118,7 +118,6 @@ SPRITE_DEFINITIONS: dict[str, dict[str, object]] = {
             "........................",
         ],
     },
-    # 24x32 native -> 72x96 px (Chronomancer: pointed hat & hourglass staff)
     "chronomancer.png": {
         "scale": 3,
         "palette": {
@@ -167,7 +166,6 @@ SPRITE_DEFINITIONS: dict[str, dict[str, object]] = {
             "........................",
         ],
     },
-    # 24x32 native -> 72x96 px (Cleric: emerald & white vestments, crystal staff)
     "cleric.png": {
         "scale": 3,
         "palette": {
@@ -216,7 +214,6 @@ SPRITE_DEFINITIONS: dict[str, dict[str, object]] = {
             "........................",
         ],
     },
-    # 24x32 native -> 72x96 px (Shadowblade: dark hood, crimson scarf, twin daggers)
     "shadowblade.png": {
         "scale": 3,
         "palette": {
@@ -265,7 +262,6 @@ SPRITE_DEFINITIONS: dict[str, dict[str, object]] = {
             "........................",
         ],
     },
-    # 28x32 native -> 84x96 px (Beast Enemy: Clockwork Hound / Wild Stalker facing right)
     "enemy_beast.png": {
         "scale": 3,
         "palette": {
@@ -312,7 +308,6 @@ SPRITE_DEFINITIONS: dict[str, dict[str, object]] = {
             "............................",
         ],
     },
-    # 28x32 native -> 84x96 px (Spirit Enemy: Aether Wisp with golden halo)
     "enemy_spirit.png": {
         "scale": 3,
         "palette": {
@@ -358,7 +353,6 @@ SPRITE_DEFINITIONS: dict[str, dict[str, object]] = {
             "............................",
         ],
     },
-    # 28x32 native -> 84x96 px (Construct Enemy: Stone & Runic Ruin Golem)
     "enemy_construct.png": {
         "scale": 3,
         "palette": {
@@ -404,7 +398,6 @@ SPRITE_DEFINITIONS: dict[str, dict[str, object]] = {
             "............................",
         ],
     },
-    # 40x40 native -> 120x120 px (Dungeon Warden / Cavern Alpha Boss)
     "enemy_boss.png": {
         "scale": 3,
         "palette": {
@@ -462,9 +455,364 @@ SPRITE_DEFINITIONS: dict[str, dict[str, object]] = {
 }
 
 
+# ==============================================================================
+# 20x20 NATIVE -> 40x40 PX OVERWORLD TERRAIN & POI TILES (assets/tiles/)
+# ==============================================================================
+
+TILE_DEFINITIONS: dict[str, dict[str, object]] = {
+    "plains.png": {
+        "scale": 2,
+        "palette": {
+            "G": (56, 114, 70, 255),
+            "L": (72, 134, 82, 255),
+            "D": (44, 94, 58, 255),
+        },
+        "grid": [
+            "GGGGGGGGGGGGGGGGGGGG",
+            "GGLGGGGGGGGGGGGGGGGG",
+            "GLGLGGGGGGGGGLGGGGGG",
+            "GGGGGGGGGGGGGLGLGGGG",
+            "GGGGGGGDGGGGGGGGGGGG",
+            "GGGGGGGGGGGGGGGGGGGG",
+            "GGGGGGGGGGGLGGGGGGGG",
+            "GGLGGGGGGGGGGGGGGGGG",
+            "GGGGGGGGGGGGGGGGDGGG",
+            "GGGGGGGGGGGGGGGGGGGG",
+            "GGGGGLGGGGGGGGGGGGGG",
+            "GGGGGLGLGGGGGGGGGGGG",
+            "GGGGGGGGGGGGGGGLGGGG",
+            "GGGGGGGGGGGGGGGGGGGG",
+            "GGDGGGGGGGGGGGGGGGGG",
+            "GGGGGGGGGGGLGGGGGGGG",
+            "GGGGGGGGGGGLGLGGGGGG",
+            "GGGGGGGGGGGGGGGGGGGG",
+            "GGGGGLGGGGGGGGGGDGGG",
+            "GGGGGGGGGGGGGGGGGGGG",
+        ],
+    },
+    "plains_alt.png": {
+        "scale": 2,
+        "palette": {
+            "G": (52, 108, 66, 255),
+            "L": (68, 128, 78, 255),
+            "Y": (235, 206, 86, 255),
+            "W": (236, 242, 248, 255),
+        },
+        "grid": [
+            "GGGGGGGGGGGGGGGGGGGG",
+            "GGGGGGGGGGGGGLGGGGGG",
+            "GGGGGYGGGGGGGGGGGGGG",
+            "GGGGGGGGGGGGGGGGGGGG",
+            "GGGGGGGGGGGGGGWGGGGG",
+            "GGLGGGGGGGGGGGGGGGGG",
+            "GGGGGGGGGGGGGGGGGGGG",
+            "GGGGGGGGGGGGGGGGGGGG",
+            "GGGGGGGGGLGGGGGGGGGG",
+            "GGGGGGGGGGGGGGGGGGGG",
+            "GGGGGGGGGGGGGGYGGGGG",
+            "GGWGGGGGGGGGGGGGGGGG",
+            "GGGGGGGGGGGGGGGGGGGG",
+            "GGGGGGGGGGGGGLGGGGGG",
+            "GGGGGGGGGGGGGGGGGGGG",
+            "GGGGGLGGGGGGGGGGGGGG",
+            "GGGGGGGGGGGGGGGGGGGG",
+            "GGGGGGGGGGWGGGGGGGGG",
+            "GGGGGGGGGGGGGGGGYGGG",
+            "GGGGGGGGGGGGGGGGGGGG",
+        ],
+    },
+    "water.png": {
+        "scale": 2,
+        "palette": {
+            "W": (34, 78, 132, 255),
+            "D": (28, 66, 114, 255),
+            "L": (64, 126, 192, 255),
+        },
+        "grid": [
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWLLLLWWWWWWWWWWWWWW",
+            "WWWWWWWWWWWWLLLLWWWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWWWWWDDDDWWWWWWWWWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWWWWWWWLLLLWWWWWWWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWLLLLWWWWWWWWWWWWWW",
+            "WWWWWWWWWWWWWWDDDDWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWWWWWWWWWWWLLLLWWWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWWWDDDDWWWWWWWWWWWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWWWWWLLLLWWWWWWWWWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWWWWWWWWWWWWWLLLLWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+        ],
+    },
+    "water_alt.png": {
+        "scale": 2,
+        "palette": {
+            "W": (34, 78, 132, 255),
+            "D": (28, 66, 114, 255),
+            "L": (76, 142, 210, 255),
+        },
+        "grid": [
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWWWLLLLWWWWWWWWWWWW",
+            "WWWWWWWWWWWWWWLLLLWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWWWDDDDWWWWWWWWWWWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWWWWWWWWWLLLLWWWWWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWWWLLLLWWWWWWWWWWWW",
+            "WWWWWWWWWWWWDDDDWWWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWWWWWWWWWWWWWLLLLWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWDDDDWWWWWWWWWWWWWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWWWWWWWLLLLWWWWWWWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+            "WWWWWWWWWWWWLLLLWWWW",
+            "WWWWWWWWWWWWWWWWWWWW",
+        ],
+    },
+    "sand.png": {
+        "scale": 2,
+        "palette": {
+            "S": (196, 176, 120, 255),
+            "L": (214, 196, 142, 255),
+            "D": (172, 150, 98, 255),
+        },
+        "grid": [
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSLLSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSDSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSLLSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSDSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSLLSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSLLSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSDSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSLLSS",
+            "SSDSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSLLSSSSSSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+            "SSSSSSSSSSSSSSDSSSSS",
+            "SSSSSSSSSSSSSSSSSSSS",
+        ],
+    },
+    "forest.png": {
+        "scale": 2,
+        "palette": {
+            "G": (36, 82, 52, 255),
+            "O": (18, 34, 24, 255),
+            "D": (24, 58, 38, 255),
+            "M": (38, 92, 56, 255),
+            "L": (58, 124, 74, 255),
+            "T": (96, 66, 44, 255),
+        },
+        "grid": [
+            "GGGGGOOOOGGGGGGGGGGG",
+            "GGGGOMMMOOGGGGGGGGGG",
+            "GGGOMMLLMMOGGOOOOGGG",
+            "GGOMMLLLLMMOOMMMMOOG",
+            "GGOMMMMMMMMOOMLLMMOG",
+            "GGGDMMMMMMDOOMMMMMOG",
+            "GGGGDDDDDDGGGDMMMDOG",
+            "GGGGGOOTOGGGGGDDDOGG",
+            "GGGGGOOTOGGGGGOTOGGG",
+            "GGGGGGGGGGGGGGOTOGGG",
+            "GGGGGGGGGOOOOGGGGGGG",
+            "GGGGGGGGOMMMMOOGGGGG",
+            "GGGOOOOGOMLLMMOGGGGG",
+            "GGOMMMMOMMMMMMOGGGGG",
+            "GOMMLLMMMDMMMDOGGGGG",
+            "GOMMMMMMMGDDDOGGGGGG",
+            "GODMMMMDOGOTOGGGGGGG",
+            "GGGDDDDOGGOTOGGGGGGG",
+            "GGGGOOTOGGGGGGGGGGGG",
+            "GGGGGGGGGGGGGGGGGGGG",
+        ],
+    },
+    "mountain.png": {
+        "scale": 2,
+        "palette": {
+            "G": (52, 106, 66, 255),
+            "O": (26, 28, 36, 255),
+            "R": (106, 104, 118, 255),
+            "D": (76, 76, 90, 255),
+            "L": (136, 134, 150, 255),
+            "W": (232, 236, 246, 255),
+        },
+        "grid": [
+            "GGGGGGGGGOOOGGGGGGGG",
+            "GGGGGGGGOWWWOGGGGGGG",
+            "GGGGGGGOWWWWWOGGGGGG",
+            "GGGGGGOWWWWWWWOGGGGG",
+            "GGGGGGOLWWLWWDOGGGGG",
+            "GGGGGOLLRRLRRDDOGGGG",
+            "GGGGGOLLRRRRRDDOGGGG",
+            "GGGGOLLRRRRRRRDDOGGG",
+            "GGGGOLLRRRRRRRRDOGGG",
+            "GGGOLLRRRRRRRRRDDOGG",
+            "GGGOLLRRRRRRRRRRDOGG",
+            "GGOLLRRRRRRRRRRRDDOG",
+            "GGOLLRRRRRRRRRRRRDOG",
+            "GOLLRRRRRRRRRRRRRDDO",
+            "GOLLRRRRRRRRRRRRRRDO",
+            "OLLRRRRRRRRRRRRRRRDO",
+            "OLLRRRRRRRRRRRRRRRDO",
+            "OOOOOOOOOOOOOOOOOOOO",
+            "GGGGGGGGGGGGGGGGGGGG",
+            "GGGGGGGGGGGGGGGGGGGG",
+        ],
+    },
+    "road.png": {
+        "scale": 2,
+        "palette": {
+            "R": (152, 128, 94, 255),
+            "L": (172, 148, 112, 255),
+            "D": (128, 106, 76, 255),
+        },
+        "grid": [
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRLRRRRRRRRRRRRDRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRDRRRRRRRRRRLRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRLRRRRRRRRR",
+            "RRDRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRDRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRLRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRDRRR",
+            "RRRRRRRRDRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRLRRRRR",
+            "RRLRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRDRRRRRRRLRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+            "RRDRRRRRRRRRRRRRRRRR",
+            "RRRRRRRRRRLRRRRRRRRR",
+            "RRRRRRRRRRRRRRRRRRRR",
+        ],
+    },
+    # Transparent POI overlays drawn on top of terrain
+    "poi_town.png": {
+        "scale": 2,
+        "palette": {
+            "O": (20, 20, 28, 255),
+            "R": (206, 72, 68, 255),
+            "G": (245, 197, 66, 255),
+            "W": (228, 218, 196, 255),
+            "D": (122, 86, 56, 255),
+            "Y": (255, 232, 120, 255),
+        },
+        "grid": [
+            "....................",
+            "......OOOOOOOO......",
+            ".....ORRRRRRRRO.....",
+            "....ORRRRRRRRRRO....",
+            "...ORRRRRRRRRRRRO...",
+            "..ORRRRRRRRRRRRRRO..",
+            ".OOOOOOOOOOOOOOOOOO.",
+            "..OWWWWWWWWWWWWWWWO.",
+            "..OWYYWWWWWWWWYYWWO.",
+            "..OWYYWWWWWWWWYYWWO.",
+            "..OWWWWWWWWWWWWWWWO.",
+            "..OWWWWWDDDDWWWWWWO.",
+            "..OWWWWWDDDDWWWWWWO.",
+            "..OWWWWWDDDDWWWWWWO.",
+            "..OWWWWWDDDDWWWWWWO.",
+            ".OOOOOOOOOOOOOOOOOO.",
+            "GGGGGGGGGGGGGGGGGGGG",
+            "....................",
+            "....................",
+            "....................",
+        ],
+    },
+    "poi_cave.png": {
+        "scale": 2,
+        "palette": {
+            "O": (18, 20, 28, 255),
+            "R": (108, 114, 130, 255),
+            "L": (146, 154, 174, 255),
+            "C": (72, 212, 224, 255),
+            "V": (14, 16, 24, 255),
+        },
+        "grid": [
+            "....................",
+            ".....OOOOOOOOOO.....",
+            "...OOLLLLLLLLRROO...",
+            "..OLLRRRRRRRRRRRRO..",
+            ".OLRRRRRRRRRRRRRRRO.",
+            ".OLRRRRRRRRRRRRRRRO.",
+            "OLRRRRROOOOOORRRRRRO",
+            "OLRRRROVVVVVVORRRRRO",
+            "OLRRROVVVVVVVVORRRRO",
+            "OLRRROVVVVVVVVORRRRO",
+            "OLRRROVVVVVVVVORRRRO",
+            "OLRRROVVVVVVVVORRRRO",
+            "OLRRROVVVVVVVVORRRRO",
+            "OLCCROVVVVVVVVORCCRO",
+            "OLCCROVVVVVVVVORCCRO",
+            "OOOOOOOOOOOOOOOOOOOO",
+            "....................",
+            "....................",
+            "....................",
+            "....................",
+        ],
+    },
+    "poi_dungeon.png": {
+        "scale": 2,
+        "palette": {
+            "O": (18, 16, 26, 255),
+            "S": (96, 86, 126, 255),
+            "L": (132, 120, 168, 255),
+            "P": (186, 98, 248, 255),
+            "G": (245, 197, 66, 255),
+            "V": (16, 14, 24, 255),
+        },
+        "grid": [
+            "....................",
+            "..OOOO..OOOO..OOOO..",
+            "..OSSO..OSSO..OSSO..",
+            "..OOOOOOOOOOOOOOOO..",
+            "...OLLLLLLLLLLLLLO..",
+            "...OSSSSSSSSSSSSSO..",
+            "...OSSLPPPPPPPLSSO..",
+            "...OSSPPPPPPPPPOOO..",
+            "...OSSSSSSSSSSSSSO..",
+            "...OSSSSOOOOOSSSSO..",
+            "...OSSSOOVVVOOSSSO..",
+            "...OSSSOVVVVVOOSSO..",
+            "...OSSSOVVVVVOOSSO..",
+            "...OSSSOVVVVVOOSSO..",
+            "..GOSSSOVVVVVOOSSOG.",
+            ".OOOOOOOOOOOOOOOOOO.",
+            "....................",
+            "....................",
+            "....................",
+            "....................",
+        ],
+    },
+}
+
+
 def main() -> None:
     pygame.init()
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    SPRITES_DIR.mkdir(parents=True, exist_ok=True)
+    TILES_DIR.mkdir(parents=True, exist_ok=True)
 
     for filename, spec in SPRITE_DEFINITIONS.items():
         surface = render_pixel_art(
@@ -472,12 +820,22 @@ def main() -> None:
             palette=spec["palette"],  # type: ignore[arg-type]
             scale=int(spec["scale"]),  # type: ignore[arg-type]
         )
-        out_path = OUTPUT_DIR / filename
+        out_path = SPRITES_DIR / filename
         pygame.image.save(surface, str(out_path))
-        print(f"Saved {out_path} ({surface.get_width()}x{surface.get_height()} px)")
+        print(f"Saved sprite: {out_path} ({surface.get_width()}x{surface.get_height()} px)")
+
+    for filename, spec in TILE_DEFINITIONS.items():
+        surface = render_pixel_art(
+            grid=spec["grid"],  # type: ignore[arg-type]
+            palette=spec["palette"],  # type: ignore[arg-type]
+            scale=int(spec["scale"]),  # type: ignore[arg-type]
+        )
+        out_path = TILES_DIR / filename
+        pygame.image.save(surface, str(out_path))
+        print(f"Saved tile:   {out_path} ({surface.get_width()}x{surface.get_height()} px)")
 
     pygame.quit()
-    print(f"\nGenerated {len(SPRITE_DEFINITIONS)} sprites in {OUTPUT_DIR}")
+    print(f"\nGenerated {len(SPRITE_DEFINITIONS)} sprites and {len(TILE_DEFINITIONS)} tiles!")
 
 
 if __name__ == "__main__":
