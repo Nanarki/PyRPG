@@ -13,6 +13,7 @@ from core.ctb_battle import (
     TurnPreviewEntry,
     load_json_data,
 )
+from engine.asset_loader import AssetLoader
 from engine.scene_manager import BaseScene, SceneManager
 from settings import COLORS, CONTROLS, SCREEN_HEIGHT, SCREEN_WIDTH
 
@@ -36,7 +37,7 @@ class FloatingPopup:
 
 
 class BattleScene(BaseScene):
-    """Octopath-inspired 2D side-view battle scene with FFX CTB turn order, JP gains, and Defend."""
+    """Octopath-inspired 2D side-view battle scene with pixel-art PNG sprites and FFX CTB logic."""
 
     ENEMY_SLOTS = [
         (300, 235),
@@ -443,8 +444,26 @@ class BattleScene(BaseScene):
                 self._prepare_next_turn()
 
     # ==========================================================================
-    # RENDERING
+    # SPRITE RESOLUTION & RENDERING
     # ==========================================================================
+
+    def _resolve_unit_sprite(self, unit: Battler) -> pygame.Surface | None:
+        """Resolve a PNG sprite from assets/sprites/ for a party member, enemy, or boss."""
+        if unit.team == "party":
+            return AssetLoader.get_sprite(f"{unit.job_id}.png")
+
+        is_boss = (
+            unit.id == "e_boss"
+            or unit.job_id == "boss"
+            or "Warden" in unit.name
+            or "Alpha" in unit.name
+        )
+        if is_boss:
+            boss_sprite = AssetLoader.get_sprite("enemy_boss.png")
+            if boss_sprite is not None:
+                return boss_sprite
+
+        return AssetLoader.get_sprite(f"enemy_{unit.job_id}.png")
 
     def _get_battler_center(self, battler_id: str) -> tuple[int, int]:
         for idx, enemy in enumerate(self.enemies):
@@ -530,47 +549,69 @@ class BattleScene(BaseScene):
     ) -> pygame.Rect:
         bob = int(math.sin(self.anim_time * 4.0 + cx) * (4 if is_active else 2)) if unit.is_alive else 0
         is_enemy = unit.team == "enemy"
-        width = 76 if is_enemy else 58
-        height = 92 if is_enemy else 84
 
-        shadow_rect = pygame.Rect(cx - width // 2, cy + height // 2 - 10, width, 18)
+        sprite = self._resolve_unit_sprite(unit)
+        if sprite is not None:
+            width, height = sprite.get_size()
+        else:
+            width = 76 if is_enemy else 58
+            height = 92 if is_enemy else 84
+
+        # Ground contact shadow anchored to unit feet
+        shadow_w = max(54, int(width * 0.85))
+        shadow_rect = pygame.Rect(cx - shadow_w // 2, cy + height // 2 - 10, shadow_w, 18)
         pygame.draw.ellipse(surface, (14, 16, 22), shadow_rect)
 
         if is_active:
             aura_rect = shadow_rect.inflate(18, 8)
             pygame.draw.ellipse(surface, COLORS["gold"], aura_rect, width=3)
 
-        if not unit.is_alive:
-            body_color = (70, 72, 82)
-        elif unit.id in self.flash_timers:
-            body_color = (255, 255, 255)
-        elif is_enemy:
-            body_color = (195, 68, 74) if unit.job_id != "construct" else (140, 120, 165)
-        else:
-            job_colors = {
-                "warrior": (72, 138, 235),
-                "chronomancer": (156, 96, 235),
-                "cleric": (76, 196, 142),
-                "shadowblade": (90, 102, 135),
-            }
-            body_color = job_colors.get(unit.job_id, COLORS["blue"])
+        if unit.is_defending and unit.is_alive:
+            guard_rect = shadow_rect.inflate(14, 6)
+            pygame.draw.ellipse(surface, COLORS["blue"], guard_rect, width=2)
 
         body_rect = pygame.Rect(cx - width // 2, cy - height // 2 + bob, width, height)
-        pygame.draw.rect(surface, body_color, body_rect, border_radius=10)
-        outline_col = COLORS["blue"] if unit.is_defending else (230, 235, 245)
-        pygame.draw.rect(surface, outline_col, body_rect, width=3 if unit.is_defending else 2, border_radius=10)
 
-        if unit.is_alive:
-            eye_x = body_rect.right - 20 if is_enemy else body_rect.left + 10
-            pygame.draw.rect(surface, (245, 245, 255), pygame.Rect(eye_x, body_rect.y + 18, 10, 6), border_radius=2)
+        if sprite is not None:
+            if not unit.is_alive:
+                render_surf = AssetLoader.get_ko_sprite(sprite)
+            elif unit.id in self.flash_timers:
+                render_surf = AssetLoader.get_white_flash(sprite)
+            else:
+                render_surf = sprite
+            surface.blit(render_surf, body_rect.topleft)
+        else:
+            # Automatic fallback to procedural shapes if PNG is missing
+            if not unit.is_alive:
+                body_color = (70, 72, 82)
+            elif unit.id in self.flash_timers:
+                body_color = (255, 255, 255)
+            elif is_enemy:
+                body_color = (195, 68, 74) if unit.job_id != "construct" else (140, 120, 165)
+            else:
+                job_colors = {
+                    "warrior": (72, 138, 235),
+                    "chronomancer": (156, 96, 235),
+                    "cleric": (76, 196, 142),
+                    "shadowblade": (90, 102, 135),
+                }
+                body_color = job_colors.get(unit.job_id, COLORS["blue"])
+
+            pygame.draw.rect(surface, body_color, body_rect, border_radius=10)
+            outline_col = COLORS["blue"] if unit.is_defending else (230, 235, 245)
+            pygame.draw.rect(surface, outline_col, body_rect, width=3 if unit.is_defending else 2, border_radius=10)
+
+            if unit.is_alive:
+                eye_x = body_rect.right - 20 if is_enemy else body_rect.left + 10
+                pygame.draw.rect(surface, (245, 245, 255), pygame.Rect(eye_x, body_rect.y + 18, 10, 6), border_radius=2)
 
         guard_tag = " [GUARD]" if unit.is_defending else ""
         name_col = COLORS["blue"] if unit.is_defending else COLORS["text_light"]
         name_surf = self.small_font.render(f"{unit.name}{guard_tag}", True, name_col)
-        surface.blit(name_surf, (cx - name_surf.get_width() // 2, body_rect.y - 32))
+        surface.blit(name_surf, (cx - name_surf.get_width() // 2, body_rect.y - 30))
 
         bar_w = 84
-        bar_rect = pygame.Rect(cx - bar_w // 2, body_rect.y - 14, bar_w, 7)
+        bar_rect = pygame.Rect(cx - bar_w // 2, body_rect.y - 12, bar_w, 7)
         pygame.draw.rect(surface, (20, 22, 30), bar_rect)
         hp_ratio = max(0.0, unit.hp / max(1, unit.max_hp))
         fill_color = COLORS["green"] if hp_ratio > 0.35 else COLORS["red"]
@@ -582,7 +623,7 @@ class BattleScene(BaseScene):
 
         if is_targeted:
             bounce = int(math.sin(self.anim_time * 10.0) * 4)
-            tip_y = body_rect.y - 40 + bounce
+            tip_y = body_rect.y - 38 + bounce
             triangle = [(cx, tip_y), (cx - 10, tip_y - 14), (cx + 10, tip_y - 14)]
             pygame.draw.polygon(surface, COLORS["gold"], triangle)
 

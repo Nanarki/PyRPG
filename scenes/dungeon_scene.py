@@ -9,6 +9,7 @@ from core.dungeon_gen import DungeonChest, DungeonEnemy, DungeonMap, generate_du
 from core.meta_state import MetaState
 from core.run_state import RunState
 from core.world_gen import PointOfInterest
+from engine.asset_loader import AssetLoader
 from engine.scene_manager import BaseScene, SceneManager
 from scenes.battle_scene import BattleScene
 from scenes.inventory_scene import InventoryScene
@@ -28,7 +29,7 @@ DUNGEON_COLORS = {
 
 
 class DungeonScene(BaseScene):
-    """Multi-room procedural Cave/Dungeon crawler with chests, floor drops, gear loot, and boss fights."""
+    """Multi-room procedural Cave/Dungeon crawler with PNG sprites, chests, floor drops, and bosses."""
 
     def __init__(
         self,
@@ -65,6 +66,7 @@ class DungeonScene(BaseScene):
         self.player_x, self.player_y = self.dungeon.spawn_pos
         self.visual_x = float(self.player_x * TILE_SIZE)
         self.visual_y = float(self.player_y * TILE_SIZE)
+        self.facing_left = False
         self.move_timer = 0.0
         self.move_delay = 0.11
 
@@ -179,8 +181,10 @@ class DungeonScene(BaseScene):
             dy = 1
         elif any(keys[k] for k in CONTROLS["left"]):
             dx = -1
+            self.facing_left = True
         elif any(keys[k] for k in CONTROLS["right"]):
             dx = 1
+            self.facing_left = False
 
         if dx != 0 or dy != 0:
             nx = self.player_x + dx
@@ -532,7 +536,15 @@ class DungeonScene(BaseScene):
             sy = int(enemy.y * TILE_SIZE - self.cam_y)
             bob = int(math.sin(self.anim_time * 5.0 + enemy.x) * 2)
 
-            if enemy.is_boss:
+            sprite_name = "enemy_boss.png" if enemy.is_boss else f"enemy_{enemy.archetype}.png"
+            target_size = (36, 36) if enemy.is_boss else (30, 34)
+            enemy_sprite = AssetLoader.get_sprite(sprite_name, size=target_size)
+
+            if enemy_sprite is not None:
+                ox = (TILE_SIZE - enemy_sprite.get_width()) // 2
+                oy = (TILE_SIZE - enemy_sprite.get_height()) // 2 + bob
+                surface.blit(enemy_sprite, (sx + ox, sy + oy))
+            elif enemy.is_boss:
                 body = pygame.Rect(sx + 3, sy + 3 + bob, TILE_SIZE - 6, TILE_SIZE - 6)
                 pygame.draw.rect(surface, COLORS["purple"], body, border_radius=8)
                 pygame.draw.rect(surface, COLORS["gold"], body, width=2, border_radius=8)
@@ -547,9 +559,16 @@ class DungeonScene(BaseScene):
         bob = int(math.sin(self.anim_time * 7.0) * 2)
 
         pygame.draw.ellipse(surface, (10, 12, 18), pygame.Rect(sx + 8, sy + TILE_SIZE - 10, TILE_SIZE - 16, 8))
-        body = pygame.Rect(sx + 7, sy + 5 + bob, TILE_SIZE - 14, TILE_SIZE - 12)
-        pygame.draw.rect(surface, COLORS["blue"], body, border_radius=8)
-        pygame.draw.rect(surface, (245, 248, 255), body, width=2, border_radius=8)
+
+        hero_sprite = AssetLoader.get_sprite("overworld_hero.png", flip_x=self.facing_left)
+        if hero_sprite is not None:
+            offset_x = (TILE_SIZE - hero_sprite.get_width()) // 2
+            offset_y = (TILE_SIZE - hero_sprite.get_height()) // 2 - 2 + bob
+            surface.blit(hero_sprite, (sx + offset_x, sy + offset_y))
+        else:
+            body = pygame.Rect(sx + 7, sy + 5 + bob, TILE_SIZE - 14, TILE_SIZE - 12)
+            pygame.draw.rect(surface, COLORS["blue"], body, border_radius=8)
+            pygame.draw.rect(surface, (245, 248, 255), body, width=2, border_radius=8)
 
     def _draw_hud(self, surface: pygame.Surface) -> None:
         top_bar = pygame.Rect(14, 14, SCREEN_WIDTH - 220, 42)
@@ -592,7 +611,7 @@ class DungeonScene(BaseScene):
 
         map_x = frame.x + 4
         map_y = frame.y + 4
-        pygame.draw.rect(surface, DUNGEON_COLORS["void"], pygame.Rect(map_x, map_y, mm_w, mm_h))
+        surface.blit(self.minimap_surface, (map_x, map_y))
 
         for (col, row) in self.revealed:
             tile = self.dungeon.tiles[row][col]
