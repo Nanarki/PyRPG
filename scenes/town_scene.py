@@ -22,7 +22,7 @@ SLOT_LABELS = {
 
 
 class TownScene(BaseScene):
-    """Interactive Town hub with Inn healing, Potion & Equipment Shop, and Astral Shrine."""
+    """Interactive Town hub with Inn, Potion/Gear Shop, Alchemy Cauldron, and Astral Shrine."""
 
     def __init__(
         self,
@@ -45,6 +45,7 @@ class TownScene(BaseScene):
 
         self.equipment_data: dict[str, Any] = load_json_data("equipment.json")
         self.items_data: dict[str, Any] = load_json_data("items.json")
+        self.recipes_data: dict[str, Any] = load_json_data("recipes.json")
         self.jobs_data: dict[str, Any] = load_json_data("jobs.json")
         self.summons_data: dict[str, Any] = load_json_data("summons.json")
 
@@ -59,13 +60,22 @@ class TownScene(BaseScene):
             self.equipped_gear.setdefault(member.id, {})
 
         self.selected_member_idx: int = 0
+        # Center column mode: "shop" or "alchemy"
+        self.center_mode: str = "shop"
+
+        # Navigation focus: col 0 = Inn & Party, col 1 = Shop / Alchemy, col 2 = Astral Shrine
         self.active_col: int = 0
         self.col_cursors: list[int] = [0, 0, 0]
 
+        # Clickable hitboxes rebuilt each frame
         self.item_rects: list[tuple[int, int, pygame.Rect]] = []
+        self.shop_tab_rect = pygame.Rect(436, 98, 190, 30)
+        self.alchemy_tab_rect = pygame.Rect(634, 98, 194, 30)
         self.leave_rect = pygame.Rect(SCREEN_WIDTH - 250, SCREEN_HEIGHT - 62, 234, 46)
 
-        self.status_msg = f"Welcome to {self.poi.name}! Buy potions & gear, rest at the Inn, or visit the Shrine."
+        self.status_msg = (
+            f"Welcome to {self.poi.name}! Buy gear, brew drops in Alchemy [TAB], or visit the Shrine."
+        )
 
     # ==========================================================================
     # DATA HELPERS
@@ -75,7 +85,6 @@ class TownScene(BaseScene):
         """Combine purchasable Consumable Potions and unlocked Equipment."""
         entries: list[dict[str, Any]] = []
 
-        # 1. Consumable Potions & Tonics
         for item_id, item in self.items_data.items():
             if item.get("category") == "consumable" and item.get("buy_price", 0) > 0:
                 entries.append(
@@ -91,7 +100,6 @@ class TownScene(BaseScene):
                     }
                 )
 
-        # 2. Unlocked Equipment sorted by tier
         unlocked_eq = sorted(
             [iid for iid in self.equipment_data if iid in self.meta.unlocked_equipment],
             key=lambda iid: (self.equipment_data[iid].get("tier", 1), self.equipment_data[iid].get("buy_price", 0)),
@@ -111,6 +119,41 @@ class TownScene(BaseScene):
                 }
             )
 
+        return entries
+
+    def _get_alchemy_entries(self) -> list[dict[str, Any]]:
+        """Build list of alchemy recipes with live ingredient availability checks."""
+        entries: list[dict[str, Any]] = []
+        for recipe_id, recipe in self.recipes_data.items():
+            result_id = recipe["result_item_id"]
+            if result_id not in self.items_data:
+                continue
+            result_item = self.items_data[result_id]
+            result_qty = int(recipe.get("result_quantity", 1))
+            ingredients: dict[str, int] = recipe.get("ingredients", {})
+
+            can_craft = True
+            ing_parts: list[str] = []
+            for mat_id, req_qty in ingredients.items():
+                owned = self.run.get_item_count(mat_id)
+                if owned < req_qty:
+                    can_craft = False
+                mat_name = self.items_data.get(mat_id, {}).get("name", mat_id)
+                ing_parts.append(f"{mat_name} ({owned}/{req_qty})")
+
+            entries.append(
+                {
+                    "recipe_id": recipe_id,
+                    "result_item_id": result_id,
+                    "result_qty": result_qty,
+                    "name": f"{result_item['name']} x{result_qty}",
+                    "owned_result": self.run.get_item_count(result_id),
+                    "ingredients": ingredients,
+                    "ingredients_line": "Requires: " + ", ".join(ing_parts),
+                    "subtitle": recipe.get("description", result_item["description"]),
+                    "can_craft": can_craft,
+                }
+            )
         return entries
 
     def _get_shrine_entries(self) -> list[dict[str, Any]]:
@@ -178,8 +221,16 @@ class TownScene(BaseScene):
         if col == 0:
             return 1 + len(self.run.party)
         if col == 1:
+            if self.center_mode == "alchemy":
+                return max(1, len(self._get_alchemy_entries()))
             return max(1, len(self._get_shop_entries()))
         return max(1, len(self._get_shrine_entries()))
+
+    def _switch_center_mode(self, mode: str) -> None:
+        if self.center_mode != mode:
+            self.center_mode = mode
+            self.col_cursors[1] = 0
+        self.active_col = 1
 
     def _format_stat_bonuses(self, bonuses: dict[str, int]) -> str:
         labels = {
@@ -222,6 +273,15 @@ class TownScene(BaseScene):
                 if event.key in CONTROLS["cancel"]:
                     self._leave_town()
                     return
+                if event.key == pygame.K_TAB:
+                    next_mode = "alchemy" if self.center_mode == "shop" else "shop"
+                    self._switch_center_mode(next_mode)
+                    self.status_msg = (
+                        "Opened the Alchemy Cauldron — brew enemy drops into potions & elixirs!"
+                        if next_mode == "alchemy"
+                        else "Opened the Supply & Gear Shop."
+                    )
+                    return
                 self._handle_key(event.key)
 
             elif event.type == pygame.MOUSEMOTION:
@@ -236,6 +296,13 @@ class TownScene(BaseScene):
                 if self.leave_rect.collidepoint(event.pos):
                     self._leave_town()
                     return
+                if self.shop_tab_rect.collidepoint(event.pos):
+                    self._switch_center_mode("shop")
+                    return
+                if self.alchemy_tab_rect.collidepoint(event.pos):
+                    self._switch_center_mode("alchemy")
+                    return
+
                 for col, row_idx, rect in self.item_rects:
                     if rect.collidepoint(event.pos):
                         self.active_col = col
@@ -273,14 +340,20 @@ class TownScene(BaseScene):
                 self.status_msg = f"Selected {member.name} to equip purchased gear."
 
         elif col == 1:
-            entries = self._get_shop_entries()
-            if not entries or row_idx >= len(entries):
-                return
-            entry = entries[row_idx]
-            if entry["kind"] == "consumable":
-                self._buy_consumable(entry["id"])
+            if self.center_mode == "alchemy":
+                recipes = self._get_alchemy_entries()
+                if not recipes or row_idx >= len(recipes):
+                    return
+                self._brew_recipe(recipes[row_idx])
             else:
-                self._buy_and_equip_item(entry["id"])
+                entries = self._get_shop_entries()
+                if not entries or row_idx >= len(entries):
+                    return
+                entry = entries[row_idx]
+                if entry["kind"] == "consumable":
+                    self._buy_consumable(entry["id"])
+                else:
+                    self._buy_and_equip_item(entry["id"])
 
         elif col == 2:
             shrine_entries = self._get_shrine_entries()
@@ -315,6 +388,32 @@ class TownScene(BaseScene):
         self.run.add_item(item_id, 1)
         total = self.run.get_item_count(item_id)
         self.status_msg = f"Bought {item['name']} for {price}g! (Now carrying {total})"
+
+    def _brew_recipe(self, recipe_entry: dict[str, Any]) -> None:
+        ingredients: dict[str, int] = recipe_entry["ingredients"]
+        if not recipe_entry["can_craft"]:
+            missing = [
+                f"{req - self.run.get_item_count(mid)}x {self.items_data[mid]['name']}"
+                for mid, req in ingredients.items()
+                if self.run.get_item_count(mid) < req
+            ]
+            self.status_msg = f"Missing ingredients: {', '.join(missing)}."
+            return
+
+        # Consume required monster drops from satchel
+        for mat_id, req_qty in ingredients.items():
+            self.run.inventory[mat_id] -= req_qty
+            if self.run.inventory[mat_id] <= 0:
+                del self.run.inventory[mat_id]
+
+        # Add brewed consumable to satchel
+        result_id = recipe_entry["result_item_id"]
+        result_qty = recipe_entry["result_qty"]
+        self.run.add_item(result_id, result_qty)
+
+        item_name = self.items_data[result_id]["name"]
+        total_owned = self.run.get_item_count(result_id)
+        self.status_msg = f"Brewed {result_qty}x {item_name} in the Alchemy Cauldron! (Satchel: {total_owned})"
 
     def _buy_and_equip_item(self, item_id: str) -> None:
         item = self.equipment_data[item_id]
@@ -406,7 +505,7 @@ class TownScene(BaseScene):
 
         self._draw_top_bar(surface)
         self._draw_inn_and_party_column(surface)
-        self._draw_shop_column(surface)
+        self._draw_center_column(surface)
         self._draw_shrine_column(surface)
         self._draw_bottom_bar(surface)
 
@@ -522,22 +621,52 @@ class TownScene(BaseScene):
         surface.blit(self.small_font.render(pot_line, True, COLORS["green"]), (satchel_box.x + 10, satchel_box.y + 10))
         surface.blit(self.small_font.render(mat_line, True, COLORS["gold"]), (satchel_box.x + 10, satchel_box.y + 34))
 
-    def _draw_shop_column(self, surface: pygame.Surface) -> None:
+    def _draw_center_column(self, surface: pygame.Surface) -> None:
+        """Draw Column 1 with switchable tabs for Supply & Gear Shop vs. Alchemy Cauldron."""
         panel = pygame.Rect(422, 86, 420, 556)
         border_col = COLORS["gold"] if self.active_col == 1 else COLORS["panel_border"]
         pygame.draw.rect(surface, COLORS["panel_bg"], panel, border_radius=10)
         pygame.draw.rect(surface, border_col, panel, width=2, border_radius=10)
 
-        target_hero = self.run.party[self.selected_member_idx]
-        header = self.header_font.render("2. Supply & Gear Shop (Gold)", True, COLORS["gold"])
-        surface.blit(header, (panel.x + 16, panel.y + 14))
+        is_shop = self.center_mode == "shop"
+        is_alchemy = self.center_mode == "alchemy"
 
+        # Shop Tab Pill
+        pygame.draw.rect(surface, (60, 68, 96) if is_shop else (36, 40, 54), self.shop_tab_rect, border_radius=6)
+        if is_shop:
+            pygame.draw.rect(surface, COLORS["gold"], self.shop_tab_rect, width=1, border_radius=6)
+        shop_lbl = self.body_font.render("Supply & Gear", True, COLORS["gold"] if is_shop else COLORS["text_muted"])
+        surface.blit(shop_lbl, shop_lbl.get_rect(center=self.shop_tab_rect.center))
+
+        # Alchemy Cauldron Tab Pill
+        pygame.draw.rect(
+            surface,
+            (54, 46, 82) if is_alchemy else (36, 40, 54),
+            self.alchemy_tab_rect,
+            border_radius=6,
+        )
+        if is_alchemy:
+            pygame.draw.rect(surface, COLORS["purple"], self.alchemy_tab_rect, width=1, border_radius=6)
+        alch_lbl = self.body_font.render(
+            "Alchemy [TAB]",
+            True,
+            COLORS["purple"] if is_alchemy else COLORS["text_muted"],
+        )
+        surface.blit(alch_lbl, alch_lbl.get_rect(center=self.alchemy_tab_rect.center))
+
+        if is_alchemy:
+            self._draw_alchemy_list(surface, panel)
+        else:
+            self._draw_shop_list(surface, panel)
+
+    def _draw_shop_list(self, surface: pygame.Surface, panel: pygame.Rect) -> None:
+        target_hero = self.run.party[self.selected_member_idx]
         sub = self.small_font.render(
-            f"Potions go to Satchel | Gear equips to {target_hero.name}",
+            f"Potions -> Satchel | Gear -> {target_hero.name} (50% trade-in)",
             True,
             COLORS["blue"],
         )
-        surface.blit(sub, (panel.x + 16, panel.y + 42))
+        surface.blit(sub, (panel.x + 16, panel.y + 48))
 
         entries = self._get_shop_entries()
         max_visible = 5
@@ -546,7 +675,7 @@ class TownScene(BaseScene):
 
         if len(entries) > max_visible:
             cnt = self.small_font.render(f"({cursor + 1}/{len(entries)})", True, COLORS["text_muted"])
-            surface.blit(cnt, (panel.right - cnt.get_width() - 16, panel.y + 16))
+            surface.blit(cnt, (panel.right - cnt.get_width() - 16, panel.y + 48))
 
         member_gear = self.equipped_gear.get(target_hero.id, {})
 
@@ -554,7 +683,7 @@ class TownScene(BaseScene):
             entry_idx = scroll_offset + visible_idx
             entry = entries[entry_idx]
 
-            card = pygame.Rect(panel.x + 14, panel.y + 68 + visible_idx * 94, panel.width - 28, 84)
+            card = pygame.Rect(panel.x + 14, panel.y + 72 + visible_idx * 93, panel.width - 28, 83)
             self.item_rects.append((1, entry_idx, card))
 
             is_cursor = self.active_col == 1 and self.col_cursors[1] == entry_idx
@@ -586,6 +715,55 @@ class TownScene(BaseScene):
             bonus_col = COLORS["blue"] if is_consumable else COLORS["green"]
             surface.blit(self.small_font.render(entry["bonus_line"], True, bonus_col), (card.x + 12, card.y + 36))
             surface.blit(self.small_font.render(entry["subtitle"], True, COLORS["text_muted"]), (card.x + 12, card.y + 58))
+
+    def _draw_alchemy_list(self, surface: pygame.Surface, panel: pygame.Rect) -> None:
+        sub = self.small_font.render(
+            "Combine enemy material drops into potions & elixirs:",
+            True,
+            COLORS["purple"],
+        )
+        surface.blit(sub, (panel.x + 16, panel.y + 48))
+
+        recipes = self._get_alchemy_entries()
+        max_visible = 5
+        cursor = min(self.col_cursors[1], max(0, len(recipes) - 1))
+        scroll_offset = max(0, min(cursor - 2, len(recipes) - max_visible))
+
+        if len(recipes) > max_visible:
+            cnt = self.small_font.render(f"({cursor + 1}/{len(recipes)})", True, COLORS["text_muted"])
+            surface.blit(cnt, (panel.right - cnt.get_width() - 16, panel.y + 48))
+
+        for visible_idx in range(min(max_visible, len(recipes))):
+            rec_idx = scroll_offset + visible_idx
+            rec = recipes[rec_idx]
+
+            card = pygame.Rect(panel.x + 14, panel.y + 72 + visible_idx * 93, panel.width - 28, 83)
+            self.item_rects.append((1, rec_idx, card))
+
+            is_cursor = self.active_col == 1 and self.col_cursors[1] == rec_idx
+            can_craft = rec["can_craft"]
+
+            bg = (58, 52, 86) if is_cursor else ((42, 54, 58) if can_craft else (34, 37, 48))
+            pygame.draw.rect(surface, bg, card, border_radius=8)
+            if is_cursor:
+                pygame.draw.rect(surface, COLORS["gold"], card, width=2, border_radius=8)
+
+            name_col = COLORS["text_light"] if can_craft else COLORS["text_muted"]
+            title_surf = self.body_font.render(f"[BREW] {rec['name']}", True, name_col)
+            surface.blit(title_surf, (card.x + 12, card.y + 10))
+
+            status_txt = "READY TO BREW" if can_craft else f"Owned: {rec['owned_result']}"
+            status_col = COLORS["green"] if can_craft else COLORS["text_muted"]
+            status_surf = self.small_font.render(status_txt, True, status_col)
+            surface.blit(status_surf, (card.right - status_surf.get_width() - 12, card.y + 12))
+
+            ing_col = COLORS["gold"] if can_craft else COLORS["red"]
+            surface.blit(self.small_font.render(rec["ingredients_line"], True, ing_col), (card.x + 12, card.y + 36))
+
+            desc_txt = rec["subtitle"]
+            if len(desc_txt) > 54:
+                desc_txt = desc_txt[:51] + "..."
+            surface.blit(self.small_font.render(desc_txt, True, COLORS["text_muted"]), (card.x + 12, card.y + 58))
 
     def _draw_shrine_column(self, surface: pygame.Surface) -> None:
         panel = pygame.Rect(858, 86, 406, 556)

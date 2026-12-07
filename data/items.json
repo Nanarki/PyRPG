@@ -55,6 +55,18 @@
     "sell_value": 35,
     "description": "Revives a fallen ally with 45% of their max HP."
   },
+  "chrono_draught": {
+    "name": "Chrono Draught",
+    "category": "consumable",
+    "effect_type": "heal_both",
+    "hp_power": 120,
+    "mp_power": 40,
+    "delay_multiplier": 0.45,
+    "target": "single_ally",
+    "buy_price": 0,
+    "sell_value": 60,
+    "description": "Alchemy-only brew: +120 HP, +40 MP, and near-instant next turn (x0.45)."
+  },
   "crimson_herb": {
     "name": "Crimson Herb",
     "category": "material",

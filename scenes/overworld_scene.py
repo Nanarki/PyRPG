@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import random
+from typing import Any
 import pygame
 
 from core.ctb_battle import Battler, load_json_data
@@ -10,6 +11,7 @@ from core.run_state import RunState
 from core.world_gen import PointOfInterest, WorldMap, generate_world
 from engine.scene_manager import BaseScene, SceneManager
 from scenes.battle_scene import BattleScene
+from scenes.dungeon_scene import DungeonScene
 from scenes.town_scene import TownScene
 from settings import COLORS, CONTROLS, SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE
 
@@ -28,14 +30,14 @@ TERRAIN_COLORS = {
 }
 
 POI_COLORS = {
-    "town": (245, 197, 66),
-    "cave": (72, 202, 212),
-    "dungeon": (176, 96, 245),
+    "town": (245, 197, 66),     # Gold
+    "cave": (72, 202, 212),     # Cyan
+    "dungeon": (176, 96, 245),  # Purple
 }
 
 
 class OverworldScene(BaseScene):
-    """Free-roaming 2D procedural overworld wired to MetaState, RunState, TownScene, and BattleScene."""
+    """Free-roaming 2D procedural overworld wired to MetaState, RunState, TownScene, DungeonScene, and BattleScene."""
 
     def __init__(
         self,
@@ -231,17 +233,34 @@ class OverworldScene(BaseScene):
                 )
             )
         elif poi.poi_type in ("cave", "dungeon"):
-            self._start_battle(danger_level=poi.danger_level, source_poi=poi)
+            def handle_dungeon_defeat() -> None:
+                self.run.finish_run(self.meta, victory=False)
+                banked = self.meta.astral_shards
+                self._start_fresh_run(seed=None)
+                self.status_msg = (
+                    f"Party defeated in {poi.name}! Banked Shards: {banked} — Starting new run!"
+                )
+
+            self.manager.push(
+                DungeonScene(
+                    self.manager,
+                    poi=poi,
+                    run=self.run,
+                    meta=self.meta,
+                    on_dungeon_exit=lambda msg: setattr(self, "status_msg", msg),
+                    on_party_defeat=handle_dungeon_defeat,
+                )
+            )
 
     def _start_battle(self, danger_level: int, source_poi: PointOfInterest | None) -> None:
         enemies = self._build_encounter_enemies(danger_level, source_poi)
         merged_abilities = self.run.build_battle_abilities()
 
-        def handle_battle_end(outcome: str, rewards: dict[str, object]) -> None:
+        def handle_battle_end(outcome: str, rewards: dict[str, Any]) -> None:
             if outcome == "victory":
-                xp = int(rewards.get("xp", 0))  # type: ignore[arg-type]
-                shards = int(rewards.get("astral_shards", 0))  # type: ignore[arg-type]
-                dropped_items: dict[str, int] = rewards.get("items", {})  # type: ignore[assignment]
+                xp = int(rewards.get("xp", 0))
+                shards = int(rewards.get("astral_shards", 0))
+                dropped_items: dict[str, int] = rewards.get("items", {})
                 gold_earned = 15 * danger_level + (35 * danger_level if source_poi else 0)
                 poi_type = source_poi.poi_type if source_poi is not None else None
 

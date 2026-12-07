@@ -8,6 +8,7 @@ from typing import Any
 
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+DEFEND_DELAY_MULTIPLIER = 0.70
 
 
 def load_json_data(filename: str) -> dict[str, Any]:
@@ -41,6 +42,7 @@ class Battler:
     xp_reward: int = 0
     shard_reward: int = 0
     drop_table: list[dict[str, Any]] = field(default_factory=list)
+    is_defending: bool = False
 
     @property
     def is_alive(self) -> bool:
@@ -110,7 +112,7 @@ class TurnPreviewEntry:
 
 @dataclass
 class ActionResult:
-    """Structured outcome of a combat ability or item usage for UI popups and logs."""
+    """Structured outcome of a combat ability, item, or defend action."""
 
     actor_id: str
     actor_name: str
@@ -143,6 +145,7 @@ class CTBBattleEngine:
         self.battlers: dict[str, Battler] = {}
 
         for index, unit in enumerate(party + enemies):
+            unit.is_defending = False
             unit.action_tick = unit.base_delay + index
             self.battlers[unit.id] = unit
 
@@ -217,10 +220,11 @@ class CTBBattleEngine:
         preview_ability_id: str | None = None,
         preview_target_id: str | None = None,
         preview_item_id: str | None = None,
+        preview_defend: bool = False,
     ) -> list[TurnPreviewEntry]:
         """
         Simulate the next `steps` turns without mutating real battle state.
-        Supports previewing both abilities and fast consumable items.
+        Supports previewing abilities, items, and Defend recovery.
         """
         active = self.get_active_battler()
         if not active:
@@ -240,14 +244,17 @@ class CTBBattleEngine:
         sim_map = {u["id"]: u for u in sim_units}
         current_tick = active.action_tick
 
-        if preview_item_id and preview_item_id in self.items:
+        if preview_defend:
+            actor_sim = sim_map[active.id]
+            actor_sim["tick"] += max(1, int(actor_sim["base_delay"] * DEFEND_DELAY_MULTIPLIER))
+        elif preview_item_id and preview_item_id in self.items:
             item = self.items[preview_item_id]
             actor_sim = sim_map[active.id]
-            actor_sim["tick"] += int(actor_sim["base_delay"] * item.get("delay_multiplier", 0.75))
+            actor_sim["tick"] += max(1, int(actor_sim["base_delay"] * item.get("delay_multiplier", 0.75)))
         elif preview_ability_id and preview_ability_id in self.abilities:
             ability = self.abilities[preview_ability_id]
             actor_sim = sim_map[active.id]
-            actor_sim["tick"] += int(actor_sim["base_delay"] * ability["delay_multiplier"])
+            actor_sim["tick"] += max(1, int(actor_sim["base_delay"] * ability["delay_multiplier"]))
 
             ctb_shift = ability.get("ctb_shift_target", 0)
             if ctb_shift != 0:
@@ -266,12 +273,45 @@ class CTBBattleEngine:
                     name=next_unit["name"],
                     team=next_unit["team"],
                     projected_tick=next_unit["tick"],
-                    is_active_actor=(idx == 0 and preview_ability_id is None and preview_item_id is None),
+                    is_active_actor=(
+                        idx == 0
+                        and preview_ability_id is None
+                        and preview_item_id is None
+                        and not preview_defend
+                    ),
                 )
             )
             next_unit["tick"] += next_unit["base_delay"]
 
         return timeline
+
+    def execute_defend(self, actor_id: str) -> ActionResult:
+        """
+        Take a defensive stance: halves incoming damage until next turn,
+        restores a small amount of MP (10% max MP, min 3), and recovers fast.
+        """
+        actor = self.battlers[actor_id]
+        actor.is_defending = True
+
+        current_tick = actor.action_tick
+        mp_gain = min(actor.max_mp - actor.mp, max(3, actor.max_mp // 10))
+        actor.mp += mp_gain
+
+        result = ActionResult(
+            actor_id=actor.id,
+            actor_name=actor.name,
+            ability_id="defend",
+            ability_name="Defend",
+        )
+        if mp_gain > 0:
+            result.mp_restored[actor.id] = mp_gain
+            result.logs.append(f"{actor.name} defends (halves damage) and recovers {mp_gain} MP!")
+        else:
+            result.logs.append(f"{actor.name} takes a defensive stance (halves incoming damage)!")
+
+        recovery = int(actor.base_delay * DEFEND_DELAY_MULTIPLIER)
+        actor.action_tick = current_tick + max(1, recovery)
+        return result
 
     def execute_ability(
         self,
@@ -287,6 +327,7 @@ class CTBBattleEngine:
         if actor.mp < mp_cost:
             raise ValueError(f"{actor.name} does not have enough MP for {ability['name']}.")
 
+        actor.is_defending = False
         actor.mp -= mp_cost
         current_tick = actor.action_tick
         targets = self.resolve_targets(actor, ability_id, selected_target_id)
@@ -313,11 +354,19 @@ class CTBBattleEngine:
                 variance = self.rng.uniform(0.92, 1.08)
                 dmg = max(1, int((raw_offense * power - mitigation) * variance))
 
+                guard_note = ""
+                if target.is_defending:
+                    dmg = max(1, dmg // 2)
+                    guard_note = " [Guarded]"
+
                 target.hp = max(0, target.hp - dmg)
                 result.damage_dealt[target.id] = dmg
-                result.logs.append(f"  -> {target.name} takes {dmg} damage ({target.hp}/{target.max_hp} HP).")
+                result.logs.append(
+                    f"  -> {target.name} takes {dmg} damage{guard_note} ({target.hp}/{target.max_hp} HP)."
+                )
 
                 if not target.is_alive:
+                    target.is_defending = False
                     result.defeated_ids.append(target.id)
                     result.logs.append(f"  -> {target.name} is defeated!")
 
@@ -369,7 +418,7 @@ class CTBBattleEngine:
                     target = candidate
                     break
 
-        # Consume 1 item from shared satchel
+        actor.is_defending = False
         self.inventory[item_id] -= 1
         if self.inventory[item_id] <= 0:
             del self.inventory[item_id]

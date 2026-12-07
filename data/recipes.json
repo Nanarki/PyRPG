@@ -1,0 +1,55 @@
+{
+  "brew_health_potion": {
+    "result_item_id": "health_potion",
+    "result_quantity": 1,
+    "ingredients": {
+      "crimson_herb": 2
+    },
+    "description": "Simmer crushed Crimson Herbs into a restorative draught (+65 HP)."
+  },
+  "brew_mana_tonic": {
+    "result_item_id": "mana_tonic",
+    "result_quantity": 1,
+    "ingredients": {
+      "crimson_herb": 1,
+      "aether_dust": 1
+    },
+    "description": "Infuse wild herbs with Aether Dust to replenish magic (+30 MP)."
+  },
+  "brew_hi_potion": {
+    "result_item_id": "hi_potion",
+    "result_quantity": 1,
+    "ingredients": {
+      "crimson_herb": 2,
+      "beast_fang": 1
+    },
+    "description": "Catalyze healing herbs with ground Beast Fang (+160 HP)."
+  },
+  "brew_aether_elixir": {
+    "result_item_id": "aether_elixir",
+    "result_quantity": 1,
+    "ingredients": {
+      "crimson_herb": 1,
+      "aether_dust": 2
+    },
+    "description": "Concentrated dual-tonic restoring 90 HP and 25 MP."
+  },
+  "brew_phoenix_ash": {
+    "result_item_id": "phoenix_ash",
+    "result_quantity": 1,
+    "ingredients": {
+      "beast_fang": 2,
+      "golem_core": 1
+    },
+    "description": "Ignite a Golem Core with Beast Fangs to revive a fallen ally (45% HP)."
+  },
+  "brew_chrono_draught": {
+    "result_item_id": "chrono_draught",
+    "result_quantity": 1,
+    "ingredients": {
+      "aether_dust": 2,
+      "golem_core": 1
+    },
+    "description": "Masterwork time-warping elixir (+120 HP, +40 MP, ultra-fast x0.45 CTB turn)."
+  }
+}
