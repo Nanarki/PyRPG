@@ -334,7 +334,7 @@ class OverworldScene(BaseScene):
     def _build_encounter_enemies(
         self, danger_level: int, source_poi: PointOfInterest | None
     ) -> list[Battler]:
-        scale = 1.0 + (danger_level - 1) * 0.25
+        scale = 1.18 ** max(0, danger_level - 1)
         beast_gear_drop = "mythril_saber" if danger_level >= 3 else "twin_dirks"
         spirit_gear_drop = "chrono_orb" if danger_level >= 3 else "oak_staff"
 
@@ -345,18 +345,20 @@ class OverworldScene(BaseScene):
                 team="enemy",
                 job_id="beast",
                 level=danger_level,
-                max_hp=int(95 * scale),
-                hp=int(95 * scale),
+                max_hp=int(105 * scale),
+                hp=int(105 * scale),
                 max_mp=20,
                 mp=20,
-                atk=int(14 * scale),
-                defense=int(8 * scale),
+                atk=int(15 * scale),
+                defense=int(9 * scale),
                 mag=6,
                 speed=12 + danger_level,
                 abilities=["quick_jab", "slash"],
                 xp_reward=40 * danger_level,
                 shard_reward=10 * danger_level,
                 jp_reward=8 * danger_level,
+                weaknesses=["sword", "fire"],
+                max_shields=2 + min(2, danger_level // 2),
                 drop_table=[
                     {"item_id": "beast_fang", "chance": 0.55},
                     {"item_id": "crimson_herb", "chance": 0.35},
@@ -370,18 +372,20 @@ class OverworldScene(BaseScene):
                 team="enemy",
                 job_id="spirit",
                 level=danger_level,
-                max_hp=int(80 * scale),
-                hp=int(80 * scale),
+                max_hp=int(90 * scale),
+                hp=int(90 * scale),
                 max_mp=35,
                 mp=35,
-                atk=8,
-                defense=int(7 * scale),
-                mag=int(15 * scale),
+                atk=9,
+                defense=int(8 * scale),
+                mag=int(16 * scale),
                 speed=13 + danger_level,
                 abilities=["chrono_bolt", "slow_field"],
                 xp_reward=45 * danger_level,
                 shard_reward=12 * danger_level,
                 jp_reward=9 * danger_level,
+                weaknesses=["light", "time"],
+                max_shields=2 + min(2, danger_level // 2),
                 drop_table=[
                     {"item_id": "aether_dust", "chance": 0.55},
                     {"item_id": "mana_tonic", "chance": 0.20},
@@ -389,6 +393,7 @@ class OverworldScene(BaseScene):
                 ],
             ),
         ]
+        return enemies
 
         if source_poi is not None:
             boss_title = "Dungeon Warden" if source_poi.poi_type == "dungeon" else "Cavern Alpha"
@@ -424,6 +429,26 @@ class OverworldScene(BaseScene):
     # ==========================================================================
     # RENDERING
     # ==========================================================================
+
+    @staticmethod
+    def _wrap_text_lines(text: str, font: pygame.font.Font, max_width: int) -> list[str]:
+        """Wrap text by pixel width so HUD banners never overflow into the minimap."""
+        words = text.split(" ")
+        lines: list[str] = []
+        current = ""
+
+        for word in words:
+            candidate = word if not current else f"{current} {word}"
+            if font.size(candidate)[0] <= max_width:
+                current = candidate
+            else:
+                if current:
+                    lines.append(current)
+                current = word
+
+        if current:
+            lines.append(current)
+        return lines or [text]
 
     def draw(self, surface: pygame.Surface) -> None:
         surface.fill(TERRAIN_COLORS["water"])
@@ -540,12 +565,23 @@ class OverworldScene(BaseScene):
             pygame.draw.rect(surface, (245, 248, 255), body, width=2, border_radius=8)
 
     def _draw_hud(self, surface: pygame.Surface) -> None:
-        top_bar = pygame.Rect(14, 14, SCREEN_WIDTH - 220, 42)
+        # Leave a clean 12px gap before the minimap frame on the top-right
+        mm_w = self.minimap_surface.get_width()
+        minimap_left = SCREEN_WIDTH - mm_w - 22
+        bar_w = max(400, minimap_left - 26)
+        lines = self._wrap_text_lines(self.status_msg, self.body_font, bar_w - 28)
+
+        line_height = 24
+        bar_h = max(42, 18 + len(lines) * line_height)
+        top_bar = pygame.Rect(14, 14, bar_w, bar_h)
         pygame.draw.rect(surface, COLORS["panel_bg"], top_bar, border_radius=8)
         pygame.draw.rect(surface, COLORS["panel_border"], top_bar, width=1, border_radius=8)
 
-        msg_surf = self.body_font.render(self.status_msg, True, COLORS["text_light"])
-        surface.blit(msg_surf, (top_bar.x + 14, top_bar.y + 11))
+        text_block_h = len(lines) * line_height
+        start_y = top_bar.y + (bar_h - text_block_h) // 2 + 2
+        for idx, line in enumerate(lines):
+            msg_surf = self.body_font.render(line, True, COLORS["text_light"])
+            surface.blit(msg_surf, (top_bar.x + 14, start_y + idx * line_height))
 
         party_bar = pygame.Rect(14, SCREEN_HEIGHT - 54, SCREEN_WIDTH - 28, 40)
         pygame.draw.rect(surface, COLORS["panel_bg"], party_bar, border_radius=8)

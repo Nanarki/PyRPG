@@ -2,52 +2,57 @@
   "slash": {
     "name": "Slash",
     "type": "physical",
+    "element": "sword",
     "mp_cost": 0,
     "power": 1.0,
     "delay_multiplier": 1.0,
     "target": "single_enemy",
     "ctb_shift_target": 0,
-    "description": "A balanced sword strike with standard turn recovery."
+    "description": "Balanced sword strike [Sword] with standard turn recovery."
   },
   "quick_jab": {
     "name": "Quick Jab",
     "type": "physical",
+    "element": "dagger",
     "mp_cost": 4,
     "power": 0.75,
     "delay_multiplier": 0.6,
     "target": "single_enemy",
     "ctb_shift_target": 0,
-    "description": "A fast strike that lets the user act again much sooner."
+    "description": "Fast dagger thrust [Dagger] with rapid turn recovery."
   },
   "delay_strike": {
     "name": "Pommel Bash",
     "type": "physical",
+    "element": "sword",
     "mp_cost": 8,
     "power": 1.15,
     "delay_multiplier": 1.1,
     "target": "single_enemy",
     "ctb_shift_target": 35,
-    "description": "Deals solid damage and pushes the target back in the turn order."
+    "description": "Heavy sword strike [Sword] that pushes the target back in turn order."
   },
   "aegis_bash": {
     "name": "Aegis Bash",
     "type": "physical",
+    "element": "sword",
     "mp_cost": 10,
     "power": 1.25,
     "delay_multiplier": 0.95,
     "target": "single_enemy",
     "ctb_shift_target": 20,
-    "description": "Shield-assisted blow that deals strong damage and slightly delays a foe."
+    "description": "Shield-assisted blow [Sword] dealing strong damage and delaying a foe."
   },
   "lionheart_cleave": {
     "name": "Lionheart Cleave",
     "type": "physical",
+    "element": "sword",
     "mp_cost": 16,
     "power": 1.35,
     "delay_multiplier": 1.45,
     "target": "all_enemies",
     "ctb_shift_target": 0,
-    "description": "Heavy sweeping strike hitting all foes, with longer recovery."
+    "description": "Sweeping sword arc [Sword] hitting all foes, with longer recovery."
   },
   "warlord_banner": {
     "name": "Warlord Banner",
@@ -62,12 +67,13 @@
   "chrono_bolt": {
     "name": "Chrono Bolt",
     "type": "magical",
+    "element": "time",
     "mp_cost": 6,
     "power": 1.25,
     "delay_multiplier": 1.0,
     "target": "single_enemy",
     "ctb_shift_target": 0,
-    "description": "Focused arcane blast scaling with Magic."
+    "description": "Focused temporal blast [Time] scaling with Magic."
   },
   "haste_pulse": {
     "name": "Haste Pulse",
@@ -82,12 +88,13 @@
   "time_siphon": {
     "name": "Time Siphon",
     "type": "magical",
+    "element": "time",
     "mp_cost": 12,
     "power": 1.15,
     "delay_multiplier": 0.85,
     "target": "single_enemy",
     "ctb_shift_target": 25,
-    "description": "Steals temporal momentum, damaging and delaying a single foe."
+    "description": "Steals temporal momentum [Time], damaging and delaying a single foe."
   },
   "slow_field": {
     "name": "Slow Field",
@@ -102,12 +109,13 @@
   "temporal_rift": {
     "name": "Temporal Rift",
     "type": "magical",
+    "element": "time",
     "mp_cost": 22,
     "power": 1.65,
     "delay_multiplier": 1.35,
     "target": "all_enemies",
     "ctb_shift_target": 20,
-    "description": "Tears spacetime across all enemies, dealing heavy magic damage and slowing them."
+    "description": "Tears spacetime across all enemies [Time], dealing heavy magic damage."
   },
   "mend_light": {
     "name": "Mend Light",
@@ -122,12 +130,13 @@
   "holy_smite": {
     "name": "Holy Smite",
     "type": "magical",
+    "element": "light",
     "mp_cost": 11,
     "power": 1.35,
     "delay_multiplier": 1.0,
     "target": "single_enemy",
     "ctb_shift_target": 0,
-    "description": "Calls down searing celestial radiance on a single enemy."
+    "description": "Calls down searing celestial radiance [Light] on a single enemy."
   },
   "radiant_wave": {
     "name": "Radiant Wave",
@@ -152,21 +161,23 @@
   "phantom_flurry": {
     "name": "Phantom Flurry",
     "type": "physical",
+    "element": "dagger",
     "mp_cost": 11,
     "power": 1.3,
     "delay_multiplier": 0.7,
     "target": "single_enemy",
     "ctb_shift_target": 0,
-    "description": "Twin-blade assault with ultra-fast CTB recovery."
+    "description": "Twin-blade assault [Dagger] with ultra-fast CTB recovery."
   },
   "eclipse_ambush": {
     "name": "Eclipse Ambush",
     "type": "physical",
+    "element": "dagger",
     "mp_cost": 18,
     "power": 1.5,
     "delay_multiplier": 0.9,
     "target": "all_enemies",
     "ctb_shift_target": 18,
-    "description": "Strikes every enemy from the shadows and disrupts their turn order."
+    "description": "Strikes every enemy from the shadows [Dagger] and disrupts their turn order."
   }
 }

@@ -312,13 +312,15 @@ class DungeonScene(BaseScene):
 
     def _build_battle_pack(self, dungeon_enemy: DungeonEnemy) -> list[Battler]:
         lvl = dungeon_enemy.danger_level
-        scale = 1.0 + (lvl - 1) * 0.25
+        scale = 1.18 ** max(0, lvl - 1)
 
         if dungeon_enemy.is_boss:
-            boss_mult = 1.45 if self.poi.poi_type == "dungeon" else 1.25
+            is_dungeon = self.poi.poi_type == "dungeon"
+            boss_mult = 1.55 if is_dungeon else 1.30
+            boss_shields = (6 if is_dungeon else 4) + min(2, lvl // 2)
             boss_gear_pool = (
                 ["astral_greatsword", "dusk_daggers", "seraph_vestments", "titan_gauntlets"]
-                if (lvl >= 3 or self.poi.poi_type == "dungeon")
+                if (lvl >= 3 or is_dungeon)
                 else ["mythril_saber", "sanctuary_mace", "hourglass_wand", "titan_gauntlets"]
             )
             chosen_boss_gear = boss_gear_pool[(lvl + len(self.run.battles_won)) % len(boss_gear_pool)]
@@ -330,18 +332,20 @@ class DungeonScene(BaseScene):
                     team="enemy",
                     job_id="spirit",
                     level=lvl,
-                    max_hp=int(85 * scale),
-                    hp=int(85 * scale),
+                    max_hp=int(95 * scale),
+                    hp=int(95 * scale),
                     max_mp=35,
                     mp=35,
-                    atk=9,
-                    defense=int(7 * scale),
-                    mag=int(15 * scale),
+                    atk=10,
+                    defense=int(8 * scale),
+                    mag=int(16 * scale),
                     speed=13 + lvl,
                     abilities=["chrono_bolt", "slow_field"],
                     xp_reward=40 * lvl,
                     shard_reward=10 * lvl,
                     jp_reward=9 * lvl,
+                    weaknesses=["light", "time"],
+                    max_shields=3,
                     drop_table=[
                         {"item_id": "aether_dust", "chance": 0.70},
                         {"item_id": "chrono_orb", "chance": 0.20},
@@ -353,23 +357,25 @@ class DungeonScene(BaseScene):
                     team="enemy",
                     job_id="construct",
                     level=lvl,
-                    max_hp=int(165 * scale * boss_mult),
-                    hp=int(165 * scale * boss_mult),
+                    max_hp=int(185 * scale * boss_mult),
+                    hp=int(185 * scale * boss_mult),
                     max_mp=35,
                     mp=35,
-                    atk=int(19 * scale * boss_mult),
-                    defense=int(13 * scale),
-                    mag=int(13 * scale),
+                    atk=int(20 * scale * boss_mult),
+                    defense=int(14 * scale),
+                    mag=int(14 * scale),
                     speed=11 + lvl,
                     abilities=["delay_strike", "lionheart_cleave"],
                     xp_reward=90 * lvl,
                     shard_reward=28 * lvl,
                     jp_reward=20 * lvl,
+                    weaknesses=["sword", "dagger", "time", "light"],
+                    max_shields=boss_shields,
                     drop_table=[
                         {"item_id": "golem_core", "chance": 0.90},
                         {"item_id": "aether_elixir", "chance": 0.45},
                         {"item_id": chosen_boss_gear, "chance": 0.65},
-                        {"item_id": "chrono_draught", "chance": 0.25 if self.poi.poi_type == "dungeon" else 0.0},
+                        {"item_id": "chrono_draught", "chance": 0.25 if is_dungeon else 0.0},
                     ],
                 ),
             ]
@@ -379,6 +385,12 @@ class DungeonScene(BaseScene):
             mob_gear_pool.extend(["aegis_plate", "shadow_cloak", "swift_boots"])
         chosen_mob_gear = mob_gear_pool[(lvl + dungeon_enemy.x + dungeon_enemy.y) % len(mob_gear_pool)]
 
+        arch_weaknesses = {
+            "beast": ["sword", "fire"],
+            "spirit": ["light", "time"],
+            "construct": ["dagger", "lightning"],
+        }
+
         return [
             Battler(
                 id="e1",
@@ -386,18 +398,20 @@ class DungeonScene(BaseScene):
                 team="enemy",
                 job_id=dungeon_enemy.archetype,
                 level=lvl,
-                max_hp=int(105 * scale),
-                hp=int(105 * scale),
+                max_hp=int(115 * scale),
+                hp=int(115 * scale),
                 max_mp=25,
                 mp=25,
-                atk=int(15 * scale),
-                defense=int(9 * scale),
-                mag=int(11 * scale),
+                atk=int(16 * scale),
+                defense=int(10 * scale),
+                mag=int(12 * scale),
                 speed=12 + lvl,
                 abilities=["quick_jab", "slash"] if dungeon_enemy.archetype == "beast" else ["chrono_bolt", "slash"],
                 xp_reward=45 * lvl,
                 shard_reward=12 * lvl,
                 jp_reward=10 * lvl,
+                weaknesses=arch_weaknesses.get(dungeon_enemy.archetype, ["sword", "time"]),
+                max_shields=3 + min(2, lvl // 2),
                 drop_table=[
                     {"item_id": "beast_fang", "chance": 0.60},
                     {"item_id": "crimson_herb", "chance": 0.40},
@@ -411,18 +425,20 @@ class DungeonScene(BaseScene):
                 team="enemy",
                 job_id="beast",
                 level=lvl,
-                max_hp=int(80 * scale),
-                hp=int(80 * scale),
+                max_hp=int(88 * scale),
+                hp=int(88 * scale),
                 max_mp=15,
                 mp=15,
-                atk=int(13 * scale),
-                defense=int(7 * scale),
+                atk=int(14 * scale),
+                defense=int(8 * scale),
                 mag=6,
                 speed=14 + lvl,
                 abilities=["quick_jab"],
                 xp_reward=35 * lvl,
                 shard_reward=9 * lvl,
                 jp_reward=8 * lvl,
+                weaknesses=["dagger", "ice"],
+                max_shields=2 + min(2, lvl // 2),
                 drop_table=[
                     {"item_id": "aether_dust", "chance": 0.55},
                     {"item_id": "mana_tonic", "chance": 0.22},

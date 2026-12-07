@@ -9,6 +9,22 @@ from typing import Any
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 DEFEND_DELAY_MULTIPLIER = 0.70
+BREAK_DELAY_PENALTY = 65
+BREAK_DAMAGE_MULTIPLIER = 1.75
+MAX_BOOST_PER_TURN = 3
+
+ARCHETYPE_DEFAULT_WEAKNESSES: dict[str, list[str]] = {
+    "beast": ["sword", "fire"],
+    "spirit": ["light", "time"],
+    "construct": ["dagger", "lightning"],
+    "boss": ["sword", "dagger", "time", "light"],
+}
+
+SUMMON_ELEMENTS: dict[str, str] = {
+    "summon_ignis": "fire",
+    "summon_aeon": "time",
+    "summon_sylph": "lightning",
+}
 
 
 def load_json_data(filename: str) -> dict[str, Any]:
@@ -44,6 +60,16 @@ class Battler:
     jp_reward: int = 0
     drop_table: list[dict[str, Any]] = field(default_factory=list)
     is_defending: bool = False
+
+    # Octopath-style Weakness Break & Boost Point state
+    weaknesses: list[str] = field(default_factory=list)
+    revealed_weaknesses: set[str] = field(default_factory=set)
+    max_shields: int = 0
+    shields: int = 0
+    is_broken: bool = False
+    bp: int = 1
+    max_bp: int = 5
+    bp_locked: bool = False
 
     @property
     def is_alive(self) -> bool:
@@ -114,17 +140,21 @@ class ActionResult:
     actor_job_id: str
     ability_id: str
     ability_name: str
+    boost_used: int = 0
     jp_gained: int = 0
     logs: list[str] = field(default_factory=list)
     damage_dealt: dict[str, int] = field(default_factory=dict)
     healing_done: dict[str, int] = field(default_factory=dict)
     mp_restored: dict[str, int] = field(default_factory=dict)
     ctb_shifts: dict[str, int] = field(default_factory=dict)
+    shield_damage: dict[str, int] = field(default_factory=dict)
+    weakness_hit_ids: list[str] = field(default_factory=list)
+    broken_ids: list[str] = field(default_factory=list)
     defeated_ids: list[str] = field(default_factory=list)
 
 
 class CTBBattleEngine:
-    """Pure-Python Conditional Turn-Based (FFX-style) combat manager with JP & loot drops."""
+    """Conditional Turn-Based (FFX-style) combat manager with Weakness Break and Boost Points."""
 
     def __init__(
         self,
@@ -146,7 +176,22 @@ class CTBBattleEngine:
 
         for index, unit in enumerate(party + enemies):
             unit.is_defending = False
+            unit.is_broken = False
             unit.action_tick = unit.base_delay + index
+
+            if unit.team == "party":
+                unit.bp = 1
+                unit.bp_locked = False
+            else:
+                if not unit.weaknesses:
+                    unit.weaknesses = list(
+                        ARCHETYPE_DEFAULT_WEAKNESSES.get(unit.job_id, ["sword", "time"])
+                    )
+                if unit.max_shields <= 0:
+                    unit.max_shields = 5 if unit.id == "e_boss" else 3
+                unit.shields = unit.max_shields
+                unit.revealed_weaknesses = set()
+
             self.battlers[unit.id] = unit
 
     def _record_party_jp(self, actor: Battler, amount: int) -> int:
@@ -154,6 +199,52 @@ class CTBBattleEngine:
             return 0
         self.action_jp_earned[actor.job_id] = self.action_jp_earned.get(actor.job_id, 0) + amount
         return amount
+
+    def get_ability_element(self, ability_id: str) -> str | None:
+        if ability_id in SUMMON_ELEMENTS:
+            return SUMMON_ELEMENTS[ability_id]
+        ability = self.abilities.get(ability_id, {})
+        if "element" in ability:
+            return ability["element"]
+        ab_type = ability.get("type")
+        if ab_type == "physical":
+            return "sword"
+        if ab_type == "magical":
+            return "time"
+        return None
+
+    def start_unit_turn(self, unit_id: str) -> str | None:
+        """
+        Prepare a unit at the start of their CTB turn:
+        - Enemies in BREAK recover their shields and skip their action.
+        - Party members gain +1 BP unless they spent BP on their previous turn.
+        Returns a status message if the unit skipped their turn to recover from BREAK.
+        """
+        unit = self.battlers[unit_id]
+        unit.is_defending = False
+
+        if unit.is_broken:
+            unit.is_broken = False
+            unit.shields = unit.max_shields
+            unit.action_tick += max(1, unit.base_delay)
+            return f"{unit.name} recovers from BREAK! ({unit.shields} Shields restored)"
+
+        if unit.team == "party":
+            if unit.bp_locked:
+                unit.bp_locked = False
+            else:
+                unit.bp = min(unit.max_bp, unit.bp + 1)
+
+        return None
+
+    def _spend_boost_points(self, actor: Battler, boost_level: int) -> int:
+        if actor.team != "party":
+            return 0
+        clamped = max(0, min(MAX_BOOST_PER_TURN, boost_level, actor.bp))
+        if clamped > 0:
+            actor.bp -= clamped
+            actor.bp_locked = True
+        return clamped
 
     def get_living_battlers(self, team: str | None = None) -> list[Battler]:
         units = [b for b in self.battlers.values() if b.is_alive]
@@ -223,6 +314,7 @@ class CTBBattleEngine:
         preview_target_id: str | None = None,
         preview_item_id: str | None = None,
         preview_defend: bool = False,
+        preview_boost_level: int = 0,
     ) -> list[TurnPreviewEntry]:
         active = self.get_active_battler()
         if not active:
@@ -236,6 +328,9 @@ class CTBBattleEngine:
                 "speed": b.speed,
                 "base_delay": b.base_delay,
                 "tick": b.action_tick,
+                "shields": b.shields,
+                "is_broken": b.is_broken,
+                "weaknesses": b.weaknesses,
             }
             for b in self.get_living_battlers()
         ]
@@ -255,12 +350,28 @@ class CTBBattleEngine:
             actor_sim["tick"] += max(1, int(actor_sim["base_delay"] * ability["delay_multiplier"]))
 
             ctb_shift = ability.get("ctb_shift_target", 0)
-            if ctb_shift != 0:
-                targets = self.resolve_targets(active, preview_ability_id, preview_target_id)
-                for target in targets:
-                    if target.id in sim_map:
-                        shifted = sim_map[target.id]["tick"] + ctb_shift
-                        sim_map[target.id]["tick"] = max(current_tick + 1, shifted)
+            element = self.get_ability_element(preview_ability_id)
+            ab_type = ability.get("type")
+            shield_hits = (1 + preview_boost_level) if ab_type == "physical" else (2 if preview_boost_level > 0 else 1)
+
+            targets = self.resolve_targets(active, preview_ability_id, preview_target_id)
+            for target in targets:
+                if target.id not in sim_map:
+                    continue
+                t_sim = sim_map[target.id]
+                if ctb_shift != 0:
+                    shifted = t_sim["tick"] + ctb_shift
+                    t_sim["tick"] = max(current_tick + 1, shifted)
+
+                # Simulate shield break delay on the timeline
+                if (
+                    element
+                    and not t_sim["is_broken"]
+                    and element in t_sim["weaknesses"]
+                    and t_sim["shields"] > 0
+                ):
+                    if t_sim["shields"] - shield_hits <= 0:
+                        t_sim["tick"] = max(current_tick + 1, t_sim["tick"] + BREAK_DELAY_PENALTY)
 
         timeline: list[TurnPreviewEntry] = []
         for idx in range(steps):
@@ -315,7 +426,9 @@ class CTBBattleEngine:
         actor_id: str,
         ability_id: str,
         selected_target_id: str | None = None,
+        boost_level: int = 0,
     ) -> ActionResult:
+        """Execute an ability with Boost Points, smooth mitigation, and Weakness Break checks."""
         actor = self.battlers[actor_id]
         ability = self.abilities[ability_id]
 
@@ -325,23 +438,31 @@ class CTBBattleEngine:
 
         actor.is_defending = False
         actor.mp -= mp_cost
+        used_bp = self._spend_boost_points(actor, boost_level)
         current_tick = actor.action_tick
         targets = self.resolve_targets(actor, ability_id, selected_target_id)
-        jp = self._record_party_jp(actor, 8 if mp_cost > 0 else 6)
+        jp = self._record_party_jp(actor, (8 if mp_cost > 0 else 6) + used_bp * 2)
 
+        boost_tag = f" [Boost x{used_bp}]" if used_bp > 0 else ""
         result = ActionResult(
             actor_id=actor.id,
             actor_name=actor.name,
             actor_job_id=actor.job_id,
             ability_id=ability_id,
             ability_name=ability["name"],
+            boost_used=used_bp,
             jp_gained=jp,
         )
-        result.logs.append(f"{actor.name} uses {ability['name']}!")
+        result.logs.append(f"{actor.name} uses {ability['name']}{boost_tag}!")
 
         ability_type = ability["type"]
-        power = ability.get("power", 1.0)
+        base_power = ability.get("power", 1.0)
         ctb_shift = ability.get("ctb_shift_target", 0)
+        element = self.get_ability_element(ability_id)
+
+        # Physical boosts multiply hit count (1..4 hits); Magical/Heal boosts amplify power
+        hit_count = (1 + used_bp) if ability_type == "physical" else 1
+        potency_mult = 1.0 if ability_type == "physical" else (1.0 + 0.65 * used_bp)
 
         for target in targets:
             if not target.is_alive:
@@ -349,29 +470,82 @@ class CTBBattleEngine:
 
             if ability_type in ("physical", "magical"):
                 raw_offense = actor.atk if ability_type == "physical" else actor.mag
-                mitigation = target.defense * (0.5 if ability_type == "physical" else 0.35)
-                variance = self.rng.uniform(0.92, 1.08)
-                dmg = max(1, int((raw_offense * power - mitigation) * variance))
+                def_weight = 2.0 if ability_type == "physical" else 1.5
+                mitigation = 100.0 / (100.0 + max(0, target.defense) * def_weight)
 
-                guard_note = ""
-                if target.is_defending:
-                    dmg = max(1, dmg // 2)
-                    guard_note = " [Guarded]"
+                is_weak = bool(element and element in target.weaknesses)
+                if is_weak and element:
+                    target.revealed_weaknesses.add(element)
+                    if target.id not in result.weakness_hit_ids:
+                        result.weakness_hit_ids.append(target.id)
 
-                target.hp = max(0, target.hp - dmg)
-                result.damage_dealt[target.id] = dmg
+                total_dmg = 0
+                total_shield_loss = 0
+                just_broke = False
+
+                for _ in range(hit_count):
+                    if not target.is_alive:
+                        break
+
+                    # Check shield damage BEFORE applying hit damage so the breaking hit gets 1.75x
+                    if is_weak and not target.is_broken and target.shields > 0:
+                        chips = 1 if ability_type == "physical" else (2 if used_bp > 0 else 1)
+                        actual_chips = min(target.shields, chips)
+                        target.shields -= actual_chips
+                        total_shield_loss += actual_chips
+
+                        if target.shields == 0:
+                            target.is_broken = True
+                            target.is_defending = False
+                            just_broke = True
+
+                    variance = self.rng.uniform(0.93, 1.07)
+                    dmg = max(1, int(raw_offense * base_power * potency_mult * mitigation * variance))
+
+                    if target.is_broken:
+                        dmg = max(1, int(dmg * BREAK_DAMAGE_MULTIPLIER))
+                    elif is_weak:
+                        dmg = max(1, int(dmg * 1.25))
+
+                    if target.is_defending:
+                        dmg = max(1, dmg // 2)
+
+                    target.hp = max(0, target.hp - dmg)
+                    total_dmg += dmg
+
+                result.damage_dealt[target.id] = total_dmg
+                if total_shield_loss > 0:
+                    result.shield_damage[target.id] = total_shield_loss
+
+                tags: list[str] = []
+                if hit_count > 1:
+                    tags.append(f"{hit_count} hits")
+                if is_weak:
+                    tags.append("WEAK!")
+                if target.is_broken and not just_broke:
+                    tags.append("BROKEN 1.75x")
+                tag_str = f" ({', '.join(tags)})" if tags else ""
+
                 result.logs.append(
-                    f"  -> {target.name} takes {dmg} damage{guard_note} ({target.hp}/{target.max_hp} HP)."
+                    f"  -> {target.name} takes {total_dmg} damage{tag_str} ({target.hp}/{target.max_hp} HP)."
                 )
+
+                if just_broke and target.is_alive:
+                    result.broken_ids.append(target.id)
+                    old_tick = target.action_tick
+                    target.action_tick = max(current_tick + 1, target.action_tick + BREAK_DELAY_PENALTY)
+                    result.ctb_shifts[target.id] = target.action_tick - old_tick
+                    result.logs.append(f"  -> BREAK! {target.name}'s guard shattered (+{BREAK_DELAY_PENALTY} CTB delay)!")
 
                 if not target.is_alive:
                     target.is_defending = False
+                    target.is_broken = False
                     result.defeated_ids.append(target.id)
                     result.logs.append(f"  -> {target.name} is defeated!")
 
             elif ability_type == "heal":
                 variance = self.rng.uniform(0.95, 1.05)
-                heal_amt = max(1, int(actor.mag * power * 1.6 * variance))
+                heal_amt = max(1, int(actor.mag * base_power * potency_mult * 1.6 * variance))
                 actual_heal = min(target.max_hp - target.hp, heal_amt)
                 target.hp += actual_heal
                 result.healing_done[target.id] = actual_heal
@@ -380,10 +554,11 @@ class CTBBattleEngine:
                 )
 
             if target.is_alive and ctb_shift != 0:
+                scaled_shift = int(ctb_shift * (1.0 + 0.25 * used_bp))
                 old_tick = target.action_tick
-                target.action_tick = max(current_tick + 1, target.action_tick + ctb_shift)
+                target.action_tick = max(current_tick + 1, target.action_tick + scaled_shift)
                 actual_shift = target.action_tick - old_tick
-                result.ctb_shifts[target.id] = actual_shift
+                result.ctb_shifts[target.id] = result.ctb_shifts.get(target.id, 0) + actual_shift
                 direction = "delayed" if actual_shift > 0 else "accelerated"
                 result.logs.append(
                     f"  -> {target.name}'s turn is {direction} by {abs(actual_shift)} ticks!"
@@ -483,7 +658,6 @@ class CTBBattleEngine:
         return None
 
     def calculate_rewards(self) -> dict[str, Any]:
-        """Sum XP, JP, Astral Shards, consumable/material drops, and equipment drops."""
         enemies = [b for b in self.battlers.values() if b.team == "enemy"]
         dropped_items: dict[str, int] = {}
         dropped_equipment: list[str] = []

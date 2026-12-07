@@ -1,5 +1,5 @@
 {
-  "astral_shards": 77,
+  "astral_shards": 297,
   "max_party_slots": 4,
   "unlocked_jobs": [
     "warrior",
@@ -11,7 +11,11 @@
     "iron_blade",
     "leather_vest",
     "oak_staff",
-    "swift_boots"
+    "swift_boots",
+    "bronze_mace",
+    "twin_dirks",
+    "iron_cuirass",
+    "scholar_robe"
   ],
   "runs_played": 0,
   "runs_won": 0,
