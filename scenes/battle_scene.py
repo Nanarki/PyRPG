@@ -19,8 +19,6 @@ from settings import COLORS, CONTROLS, SCREEN_HEIGHT, SCREEN_WIDTH
 
 @dataclass
 class FloatingPopup:
-    """Floating combat text (damage numbers, heals, MP recovery, or CTB shifts)."""
-
     text: str
     x: float
     y: float
@@ -38,7 +36,7 @@ class FloatingPopup:
 
 
 class BattleScene(BaseScene):
-    """Octopath-inspired 2D side-view battle scene with FFX CTB turn order, items, and Defend."""
+    """Octopath-inspired 2D side-view battle scene with FFX CTB turn order, JP gains, and Defend."""
 
     ENEMY_SLOTS = [
         (300, 235),
@@ -63,13 +61,16 @@ class BattleScene(BaseScene):
         abilities_data: dict[str, Any] | None = None,
         inventory: dict[str, int] | None = None,
         on_battle_end: Callable[[str, dict[str, Any]], None] | None = None,
+        on_party_action: Callable[[str, int], list[str]] | None = None,
     ) -> None:
         super().__init__(manager)
         self.on_battle_end = on_battle_end
+        self.on_party_action = on_party_action
 
         jobs_data = load_json_data("jobs.json")
         resolved_abilities = abilities_data or load_json_data("abilities.json")
         items_data = load_json_data("items.json")
+        equipment_data = load_json_data("equipment.json")
         resolved_inventory = inventory if inventory is not None else {"health_potion": 2, "mana_tonic": 1}
 
         if party is None:
@@ -89,33 +90,29 @@ class BattleScene(BaseScene):
             self.enemies,
             abilities_data=resolved_abilities,
             items_data=items_data,
+            equipment_data=equipment_data,
             inventory=resolved_inventory,
         )
 
-        # Fonts
         self.title_font = pygame.font.Font(None, 44)
         self.header_font = pygame.font.Font(None, 28)
         self.body_font = pygame.font.Font(None, 24)
         self.small_font = pygame.font.Font(None, 20)
 
-        # Command mode: "abilities" | "items" | "defend"
         self.command_mode = "abilities"
-        # UI State: "select_command" | "select_target" | "enemy_turn" | "battle_over"
         self.state = "select_command"
         self.selected_command_idx = 0
         self.selected_target_idx = 0
         self.valid_targets: list[Battler] = []
 
-        # Timing & animation state
         self.anim_time = 0.0
         self.enemy_turn_timer = 0.0
         self.flash_timers: dict[str, float] = {}
         self.popups: list[FloatingPopup] = []
         self.combat_log: list[str] = ["Battle started! Choose an Ability, Item, or press [D] to Defend."]
         self.battle_outcome: str | None = None
-        self.rewards: dict[str, Any] = {"xp": 0, "astral_shards": 0, "items": {}}
+        self.rewards: dict[str, Any] = {"xp": 0, "jp": 0, "astral_shards": 0, "items": {}, "equipment": []}
 
-        # Cached clickable rectangles
         self.command_rects: list[tuple[int, pygame.Rect]] = []
         self.tab_ability_rect = pygame.Rect(34, 538, 108, 28)
         self.tab_item_rect = pygame.Rect(148, 538, 108, 28)
@@ -144,7 +141,11 @@ class BattleScene(BaseScene):
                 abilities=["quick_jab", "slash"],
                 xp_reward=45,
                 shard_reward=12,
-                drop_table=[{"item_id": "beast_fang", "chance": 0.65}],
+                jp_reward=12,
+                drop_table=[
+                    {"item_id": "beast_fang", "chance": 0.65},
+                    {"item_id": "twin_dirks", "chance": 0.25},
+                ],
             ),
             Battler(
                 id="e2",
@@ -163,26 +164,11 @@ class BattleScene(BaseScene):
                 abilities=["slash", "delay_strike"],
                 xp_reward=65,
                 shard_reward=18,
-                drop_table=[{"item_id": "golem_core", "chance": 0.5}],
-            ),
-            Battler(
-                id="e3",
-                name="Aether Wisp",
-                team="enemy",
-                job_id="spirit",
-                level=2,
-                max_hp=95,
-                hp=95,
-                max_mp=40,
-                mp=40,
-                atk=8,
-                defense=8,
-                mag=18,
-                speed=15,
-                abilities=["chrono_bolt", "slow_field"],
-                xp_reward=50,
-                shard_reward=15,
-                drop_table=[{"item_id": "aether_dust", "chance": 0.65}],
+                jp_reward=16,
+                drop_table=[
+                    {"item_id": "golem_core", "chance": 0.5},
+                    {"item_id": "titan_gauntlets", "chance": 0.25},
+                ],
             ),
         ]
 
@@ -198,7 +184,7 @@ class BattleScene(BaseScene):
             if outcome == "victory":
                 self.rewards = self.engine.calculate_rewards()
                 self._push_log(
-                    f"Victory! Gained {self.rewards['xp']} XP and {self.rewards['astral_shards']} Astral Shards."
+                    f"Victory! +{self.rewards['xp']} XP, +{self.rewards['astral_shards']} Astral Shards."
                 )
             else:
                 self._push_log("The party has fallen...")
@@ -209,7 +195,6 @@ class BattleScene(BaseScene):
             return
 
         if active.team == "party":
-            # Clear guard stance as soon as the hero's new turn begins
             active.is_defending = False
             self.state = "select_command"
             self.command_mode = "abilities"
@@ -228,6 +213,11 @@ class BattleScene(BaseScene):
     def _apply_action_result(self, result: ActionResult) -> None:
         for line in result.logs:
             self._push_log(line.strip())
+
+        if result.jp_gained > 0 and self.on_party_action:
+            jp_notes = self.on_party_action(result.actor_job_id, result.jp_gained)
+            for note in jp_notes:
+                self._push_log(f"★ {note}")
 
         for target_id, dmg in result.damage_dealt.items():
             self.flash_timers[target_id] = 0.25
@@ -294,7 +284,6 @@ class BattleScene(BaseScene):
             return
 
         if event.type == pygame.KEYDOWN:
-            # Instant hotkey [D] to Defend immediately
             if event.key == pygame.K_d:
                 self._execute_defend_turn(active)
                 return
@@ -693,14 +682,12 @@ class BattleScene(BaseScene):
             it_active = self.command_mode == "items"
             df_active = self.command_mode == "defend"
 
-            # 1. Abilities Tab
             pygame.draw.rect(surface, (62, 70, 98) if ab_active else (38, 42, 58), self.tab_ability_rect, border_radius=6)
             if ab_active:
                 pygame.draw.rect(surface, COLORS["gold"], self.tab_ability_rect, width=1, border_radius=6)
             ab_lbl = self.small_font.render("Abilities", True, COLORS["gold"] if ab_active else COLORS["text_muted"])
             surface.blit(ab_lbl, ab_lbl.get_rect(center=self.tab_ability_rect.center))
 
-            # 2. Items Tab
             usable_count = sum(
                 qty for iid, qty in self.engine.inventory.items()
                 if iid in self.engine.items and self.engine.items[iid].get("category") == "consumable"
@@ -715,7 +702,6 @@ class BattleScene(BaseScene):
             )
             surface.blit(it_lbl, it_lbl.get_rect(center=self.tab_item_rect.center))
 
-            # 3. Defend Tab
             pygame.draw.rect(surface, (62, 70, 98) if df_active else (38, 42, 58), self.tab_defend_rect, border_radius=6)
             if df_active:
                 pygame.draw.rect(surface, COLORS["blue"], self.tab_defend_rect, width=1, border_radius=6)
@@ -828,7 +814,6 @@ class BattleScene(BaseScene):
             wait_surf = self.header_font.render("Enemy Turn...", True, COLORS["text_muted"])
             surface.blit(wait_surf, (cmd_panel.x + 20, cmd_panel.y + 20))
 
-        # Right Panel: Party HP/MP Status Cards
         status_panel = pygame.Rect(646, hud_top, SCREEN_WIDTH - 666, hud_height)
         pygame.draw.rect(surface, COLORS["panel_bg"], status_panel, border_radius=10)
         pygame.draw.rect(surface, COLORS["panel_border"], status_panel, width=2, border_radius=10)
@@ -905,37 +890,42 @@ class BattleScene(BaseScene):
         overlay.fill((10, 12, 18, 185))
         surface.blit(overlay, (0, 0))
 
-        box = pygame.Rect(SCREEN_WIDTH // 2 - 290, SCREEN_HEIGHT // 2 - 125, 580, 250)
+        box = pygame.Rect(SCREEN_WIDTH // 2 - 310, SCREEN_HEIGHT // 2 - 135, 620, 270)
         pygame.draw.rect(surface, COLORS["panel_bg"], box, border_radius=12)
         border_col = COLORS["gold"] if self.battle_outcome == "victory" else COLORS["red"]
         pygame.draw.rect(surface, border_col, box, width=3, border_radius=12)
 
         headline = "VICTORY!" if self.battle_outcome == "victory" else "DEFEAT"
         head_surf = self.title_font.render(headline, True, border_col)
-        surface.blit(head_surf, head_surf.get_rect(center=(box.centerx, box.y + 44)))
+        surface.blit(head_surf, head_surf.get_rect(center=(box.centerx, box.y + 42)))
 
         if self.battle_outcome == "victory":
             reward_text = f"Earned +{self.rewards['xp']} Run XP   |   +{self.rewards['astral_shards']} Astral Shards"
             rew_surf = self.body_font.render(reward_text, True, COLORS["text_light"])
-            surface.blit(rew_surf, rew_surf.get_rect(center=(box.centerx, box.y + 102)))
+            surface.blit(rew_surf, rew_surf.get_rect(center=(box.centerx, box.y + 98)))
 
-            dropped: dict[str, int] = self.rewards.get("items", {})
-            if dropped:
-                loot_names = [f"+{qty} {self.engine.items[iid]['name']}" for iid, qty in dropped.items()]
-                loot_text = "Enemy Drops: " + ", ".join(loot_names)
+            dropped_items: dict[str, int] = self.rewards.get("items", {})
+            dropped_gear: list[str] = self.rewards.get("equipment", [])
+            loot_names = [f"+{qty} {self.engine.items[iid]['name']}" for iid, qty in dropped_items.items()]
+            loot_names.extend([f"[GEAR] {self.engine.equipment[gid]['name']}" for gid in dropped_gear])
+
+            if loot_names:
+                loot_text = "Drops: " + ", ".join(loot_names)
+                if len(loot_text) > 64:
+                    loot_text = loot_text[:61] + "..."
                 loot_col = COLORS["green"]
             else:
-                loot_text = "Enemy Drops: None"
+                loot_text = "Drops: None"
                 loot_col = COLORS["text_muted"]
             loot_surf = self.body_font.render(loot_text, True, loot_col)
-            surface.blit(loot_surf, loot_surf.get_rect(center=(box.centerx, box.y + 142)))
+            surface.blit(loot_surf, loot_surf.get_rect(center=(box.centerx, box.y + 138)))
         else:
             rew_surf = self.body_font.render(
-                "Your party was wiped out. Return to begin a new run.",
+                "Your party was wiped out. Return to view your run summary.",
                 True,
                 COLORS["text_light"],
             )
             surface.blit(rew_surf, rew_surf.get_rect(center=(box.centerx, box.y + 115)))
 
         prompt_surf = self.small_font.render("Press ENTER or Click to Continue", True, COLORS["text_muted"])
-        surface.blit(prompt_surf, prompt_surf.get_rect(center=(box.centerx, box.y + 202)))
+        surface.blit(prompt_surf, prompt_surf.get_rect(center=(box.centerx, box.y + 220)))

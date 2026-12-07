@@ -5,9 +5,14 @@
     "unlock_cost": 0,
     "base_stats": { "max_hp": 140, "max_mp": 25, "atk": 18, "def": 14, "mag": 6, "speed": 10 },
     "growth_per_level": { "max_hp": 22, "max_mp": 4, "atk": 3, "def": 2, "mag": 1, "speed": 1 },
+    "job_level_bonuses": { "max_hp": 12, "max_mp": 3, "atk": 2, "def": 2, "mag": 0, "speed": 1 },
     "starting_abilities": ["slash", "delay_strike"],
     "unlockable_abilities": [
       { "level": 3, "ability_id": "lionheart_cleave" }
+    ],
+    "jp_unlocks": [
+      { "job_level": 2, "ability_id": "aegis_bash" },
+      { "job_level": 4, "ability_id": "warlord_banner" }
     ]
   },
   "chronomancer": {
@@ -16,9 +21,14 @@
     "unlock_cost": 0,
     "base_stats": { "max_hp": 95, "max_mp": 65, "atk": 8, "def": 9, "mag": 19, "speed": 14 },
     "growth_per_level": { "max_hp": 14, "max_mp": 10, "atk": 1, "def": 1, "mag": 4, "speed": 2 },
+    "job_level_bonuses": { "max_hp": 8, "max_mp": 6, "atk": 0, "def": 1, "mag": 2, "speed": 1 },
     "starting_abilities": ["chrono_bolt", "haste_pulse"],
     "unlockable_abilities": [
       { "level": 3, "ability_id": "slow_field" }
+    ],
+    "jp_unlocks": [
+      { "job_level": 2, "ability_id": "time_siphon" },
+      { "job_level": 4, "ability_id": "temporal_rift" }
     ]
   },
   "cleric": {
@@ -27,9 +37,14 @@
     "unlock_cost": 0,
     "base_stats": { "max_hp": 110, "max_mp": 55, "atk": 10, "def": 12, "mag": 16, "speed": 11 },
     "growth_per_level": { "max_hp": 16, "max_mp": 9, "atk": 1, "def": 2, "mag": 3, "speed": 1 },
+    "job_level_bonuses": { "max_hp": 10, "max_mp": 5, "atk": 1, "def": 1, "mag": 2, "speed": 1 },
     "starting_abilities": ["slash", "mend_light"],
     "unlockable_abilities": [
       { "level": 3, "ability_id": "radiant_wave" }
+    ],
+    "jp_unlocks": [
+      { "job_level": 2, "ability_id": "holy_smite" },
+      { "job_level": 4, "ability_id": "divine_intervention" }
     ]
   },
   "shadowblade": {
@@ -38,9 +53,14 @@
     "unlock_cost": 150,
     "base_stats": { "max_hp": 105, "max_mp": 35, "atk": 16, "def": 10, "mag": 10, "speed": 17 },
     "growth_per_level": { "max_hp": 15, "max_mp": 6, "atk": 3, "def": 1, "mag": 2, "speed": 2 },
+    "job_level_bonuses": { "max_hp": 9, "max_mp": 4, "atk": 2, "def": 1, "mag": 1, "speed": 1 },
     "starting_abilities": ["quick_jab", "delay_strike"],
     "unlockable_abilities": [
       { "level": 4, "ability_id": "lionheart_cleave" }
+    ],
+    "jp_unlocks": [
+      { "job_level": 2, "ability_id": "phantom_flurry" },
+      { "job_level": 4, "ability_id": "eclipse_ambush" }
     ]
   }
 }

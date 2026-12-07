@@ -3,36 +3,84 @@
     "name": "Iron Broadsword",
     "slot": "weapon",
     "tier": 1,
+    "allowed_jobs": ["warrior", "shadowblade"],
     "unlocked_by_default": true,
     "unlock_cost": 0,
     "buy_price": 40,
     "stat_bonuses": { "atk": 6 },
-    "description": "Reliable forged steel blade (+6 ATK)."
+    "description": "Forged steel blade (+6 ATK)."
+  },
+  "bronze_mace": {
+    "name": "Sanctified Mace",
+    "slot": "weapon",
+    "tier": 1,
+    "allowed_jobs": ["warrior", "cleric"],
+    "unlocked_by_default": true,
+    "unlock_cost": 0,
+    "buy_price": 40,
+    "stat_bonuses": { "atk": 4, "mag": 4 },
+    "description": "Weighted battle mace (+4 ATK, +4 MAG)."
   },
   "oak_staff": {
     "name": "Runed Oak Staff",
     "slot": "weapon",
     "tier": 1,
+    "allowed_jobs": ["chronomancer", "cleric"],
     "unlocked_by_default": true,
     "unlock_cost": 0,
     "buy_price": 40,
     "stat_bonuses": { "mag": 6, "max_mp": 10 },
     "description": "Channels arcane energy (+6 MAG, +10 MP)."
   },
+  "twin_dirks": {
+    "name": "Twin Iron Dirks",
+    "slot": "weapon",
+    "tier": 1,
+    "allowed_jobs": ["shadowblade", "chronomancer"],
+    "unlocked_by_default": true,
+    "unlock_cost": 0,
+    "buy_price": 45,
+    "stat_bonuses": { "atk": 5, "speed": 2 },
+    "description": "Balanced dual daggers (+5 ATK, +2 SPD)."
+  },
+  "iron_cuirass": {
+    "name": "Vanguard Cuirass",
+    "slot": "armor",
+    "tier": 1,
+    "allowed_jobs": ["warrior"],
+    "unlocked_by_default": true,
+    "unlock_cost": 0,
+    "buy_price": 45,
+    "stat_bonuses": { "def": 8, "max_hp": 30 },
+    "description": "Heavy steel breastplate (+8 DEF, +30 HP)."
+  },
   "leather_vest": {
     "name": "Reinforced Jerkin",
     "slot": "armor",
     "tier": 1,
+    "allowed_jobs": ["warrior", "cleric", "shadowblade"],
     "unlocked_by_default": true,
     "unlock_cost": 0,
     "buy_price": 35,
     "stat_bonuses": { "def": 5, "max_hp": 20 },
     "description": "Supple boiled leather (+5 DEF, +20 HP)."
   },
+  "scholar_robe": {
+    "name": "Acolyte Vestments",
+    "slot": "armor",
+    "tier": 1,
+    "allowed_jobs": ["chronomancer", "cleric"],
+    "unlocked_by_default": true,
+    "unlock_cost": 0,
+    "buy_price": 35,
+    "stat_bonuses": { "def": 3, "mag": 5, "max_mp": 15 },
+    "description": "Woven spell-thread robes (+3 DEF, +5 MAG, +15 MP)."
+  },
   "swift_boots": {
     "name": "Windrunner Boots",
     "slot": "accessory",
     "tier": 1,
+    "allowed_jobs": ["warrior", "chronomancer", "cleric", "shadowblade"],
     "unlocked_by_default": true,
     "unlock_cost": 0,
     "buy_price": 50,
@@ -43,40 +91,111 @@
     "name": "Mythril Saber",
     "slot": "weapon",
     "tier": 2,
+    "allowed_jobs": ["warrior", "shadowblade"],
     "unlocked_by_default": false,
     "unlock_cost": 90,
     "buy_price": 95,
     "stat_bonuses": { "atk": 13, "speed": 2 },
     "description": "Featherlight alloy blade (+13 ATK, +2 SPD)."
   },
-  "chrono_orb": {
-    "name": "Chrono Pendulum",
-    "slot": "accessory",
+  "sanctuary_mace": {
+    "name": "High Cleric's Scepter",
+    "slot": "weapon",
     "tier": 2,
+    "allowed_jobs": ["cleric", "warrior"],
     "unlocked_by_default": false,
-    "unlock_cost": 110,
-    "buy_price": 110,
-    "stat_bonuses": { "mag": 8, "speed": 4 },
-    "description": "Warps local time around the wearer (+8 MAG, +4 SPD)."
+    "unlock_cost": 90,
+    "buy_price": 95,
+    "stat_bonuses": { "atk": 9, "mag": 11, "max_mp": 15 },
+    "description": "Radiant war-scepter (+9 ATK, +11 MAG, +15 MP)."
+  },
+  "hourglass_wand": {
+    "name": "Hourglass Conduit",
+    "slot": "weapon",
+    "tier": 2,
+    "allowed_jobs": ["chronomancer", "cleric"],
+    "unlocked_by_default": false,
+    "unlock_cost": 95,
+    "buy_price": 100,
+    "stat_bonuses": { "mag": 13, "speed": 3, "max_mp": 15 },
+    "description": "Accelerates spellcasting tempo (+13 MAG, +3 SPD, +15 MP)."
   },
   "aegis_plate": {
     "name": "Aegis Brigandine",
     "slot": "armor",
     "tier": 2,
+    "allowed_jobs": ["warrior", "cleric"],
     "unlocked_by_default": false,
     "unlock_cost": 100,
     "buy_price": 105,
-    "stat_bonuses": { "def": 11, "max_hp": 45 },
-    "description": "Heavy warded plates (+11 DEF, +45 HP)."
+    "stat_bonuses": { "def": 12, "max_hp": 45 },
+    "description": "Heavy warded plates (+12 DEF, +45 HP)."
+  },
+  "shadow_cloak": {
+    "name": "Nightweave Shroud",
+    "slot": "armor",
+    "tier": 2,
+    "allowed_jobs": ["shadowblade", "chronomancer"],
+    "unlocked_by_default": false,
+    "unlock_cost": 100,
+    "buy_price": 105,
+    "stat_bonuses": { "def": 7, "atk": 6, "speed": 4 },
+    "description": "Shadow-spun mantle (+7 DEF, +6 ATK, +4 SPD)."
+  },
+  "chrono_orb": {
+    "name": "Chrono Pendulum",
+    "slot": "accessory",
+    "tier": 2,
+    "allowed_jobs": ["chronomancer", "cleric"],
+    "unlocked_by_default": false,
+    "unlock_cost": 110,
+    "buy_price": 110,
+    "stat_bonuses": { "mag": 9, "speed": 4 },
+    "description": "Warps local time around the wearer (+9 MAG, +4 SPD)."
+  },
+  "dusk_daggers": {
+    "name": "Eclipse Twinblades",
+    "slot": "weapon",
+    "tier": 3,
+    "allowed_jobs": ["shadowblade"],
+    "unlocked_by_default": false,
+    "unlock_cost": 165,
+    "buy_price": 170,
+    "stat_bonuses": { "atk": 19, "speed": 5 },
+    "description": "Masterwork assassin blades (+19 ATK, +5 SPD)."
   },
   "astral_greatsword": {
     "name": "Astral Greatsword",
     "slot": "weapon",
     "tier": 3,
+    "allowed_jobs": ["warrior"],
     "unlocked_by_default": false,
     "unlock_cost": 175,
     "buy_price": 180,
-    "stat_bonuses": { "atk": 22, "mag": 8, "speed": 3 },
-    "description": "Starforged relic (+22 ATK, +8 MAG, +3 SPD)."
+    "stat_bonuses": { "atk": 24, "mag": 8, "speed": 2 },
+    "description": "Starforged relic greatsword (+24 ATK, +8 MAG, +2 SPD)."
+  },
+  "seraph_vestments": {
+    "name": "Seraphic Regalia",
+    "slot": "armor",
+    "tier": 3,
+    "allowed_jobs": ["cleric", "chronomancer"],
+    "unlocked_by_default": false,
+    "unlock_cost": 170,
+    "buy_price": 175,
+    "stat_bonuses": { "def": 11, "mag": 16, "max_mp": 35 },
+    "description": "Celestial archmage vestments (+11 DEF, +16 MAG, +35 MP)."
+  },
+  "titan_gauntlets": {
+    "name": "Golem-Forged Gauntlets",
+    "slot": "accessory",
+    "tier": 3,
+    "allowed_jobs": ["warrior", "shadowblade", "cleric", "chronomancer"],
+    "drop_only": true,
+    "unlocked_by_default": false,
+    "unlock_cost": 0,
+    "buy_price": 0,
+    "stat_bonuses": { "atk": 10, "def": 8, "max_hp": 35 },
+    "description": "Boss Drop Relic: Heavy runic gauntlets (+10 ATK, +8 DEF, +35 HP)."
   }
 }

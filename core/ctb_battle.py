@@ -41,6 +41,7 @@ class Battler:
     action_tick: int = 0
     xp_reward: int = 0
     shard_reward: int = 0
+    jp_reward: int = 0
     drop_table: list[dict[str, Any]] = field(default_factory=list)
     is_defending: bool = False
 
@@ -50,7 +51,6 @@ class Battler:
 
     @property
     def base_delay(self) -> int:
-        """Lower tick cost means faster turns. Speed 10 -> 100 ticks; Speed 20 -> 50 ticks."""
         return max(10, 1000 // max(1, self.speed))
 
     @classmethod
@@ -63,7 +63,6 @@ class Battler:
         level: int = 1,
         team: str = "party",
     ) -> Battler:
-        """Create a scaled Battler instance from a job definition in jobs.json."""
         job = jobs_data[job_id]
         base = job["base_stats"]
         growth = job["growth_per_level"]
@@ -101,8 +100,6 @@ class Battler:
 
 @dataclass
 class TurnPreviewEntry:
-    """Lightweight entry used by the UI to draw the FFX turn-order sidebar."""
-
     battler_id: str
     name: str
     team: str
@@ -112,12 +109,12 @@ class TurnPreviewEntry:
 
 @dataclass
 class ActionResult:
-    """Structured outcome of a combat ability, item, or defend action."""
-
     actor_id: str
     actor_name: str
+    actor_job_id: str
     ability_id: str
     ability_name: str
+    jp_gained: int = 0
     logs: list[str] = field(default_factory=list)
     damage_dealt: dict[str, int] = field(default_factory=dict)
     healing_done: dict[str, int] = field(default_factory=dict)
@@ -127,7 +124,7 @@ class ActionResult:
 
 
 class CTBBattleEngine:
-    """Pure-Python Conditional Turn-Based (FFX-style) combat manager."""
+    """Pure-Python Conditional Turn-Based (FFX-style) combat manager with JP & loot drops."""
 
     def __init__(
         self,
@@ -135,19 +132,28 @@ class CTBBattleEngine:
         enemies: list[Battler],
         abilities_data: dict[str, Any] | None = None,
         items_data: dict[str, Any] | None = None,
+        equipment_data: dict[str, Any] | None = None,
         inventory: dict[str, int] | None = None,
         rng_seed: int | None = None,
     ) -> None:
         self.abilities = abilities_data or load_json_data("abilities.json")
         self.items = items_data or load_json_data("items.json")
+        self.equipment = equipment_data or load_json_data("equipment.json")
         self.inventory: dict[str, int] = inventory if inventory is not None else {}
         self.rng = random.Random(rng_seed)
         self.battlers: dict[str, Battler] = {}
+        self.action_jp_earned: dict[str, int] = {}
 
         for index, unit in enumerate(party + enemies):
             unit.is_defending = False
             unit.action_tick = unit.base_delay + index
             self.battlers[unit.id] = unit
+
+    def _record_party_jp(self, actor: Battler, amount: int) -> int:
+        if actor.team != "party" or amount <= 0:
+            return 0
+        self.action_jp_earned[actor.job_id] = self.action_jp_earned.get(actor.job_id, 0) + amount
+        return amount
 
     def get_living_battlers(self, team: str | None = None) -> list[Battler]:
         units = [b for b in self.battlers.values() if b.is_alive]
@@ -159,14 +165,12 @@ class CTBBattleEngine:
         return [b for b in self.battlers.values() if b.team == team and not b.is_alive]
 
     def get_active_battler(self) -> Battler | None:
-        """Return the living battler with the lowest action_tick."""
         living = self.get_living_battlers()
         if not living:
             return None
         return min(living, key=lambda b: (b.action_tick, -b.speed, b.id))
 
     def get_usable_consumables(self) -> list[str]:
-        """Return consumable item IDs currently in the party's inventory with count > 0."""
         usable: list[str] = []
         for item_id, count in self.inventory.items():
             if count > 0 and item_id in self.items:
@@ -175,7 +179,6 @@ class CTBBattleEngine:
         return usable
 
     def get_valid_targets(self, actor: Battler, ability_id: str) -> list[Battler]:
-        """Return all valid living targets for an ability."""
         ability = self.abilities[ability_id]
         target_mode = ability["target"]
         enemy_team = "enemy" if actor.team == "party" else "party"
@@ -189,7 +192,6 @@ class CTBBattleEngine:
         return []
 
     def get_valid_item_targets(self, actor: Battler, item_id: str) -> list[Battler]:
-        """Return valid targets for a consumable item."""
         item = self.items[item_id]
         target_mode = item.get("target", "single_ally")
         if target_mode == "dead_ally":
@@ -222,10 +224,6 @@ class CTBBattleEngine:
         preview_item_id: str | None = None,
         preview_defend: bool = False,
     ) -> list[TurnPreviewEntry]:
-        """
-        Simulate the next `steps` turns without mutating real battle state.
-        Supports previewing abilities, items, and Defend recovery.
-        """
         active = self.get_active_battler()
         if not active:
             return []
@@ -286,22 +284,21 @@ class CTBBattleEngine:
         return timeline
 
     def execute_defend(self, actor_id: str) -> ActionResult:
-        """
-        Take a defensive stance: halves incoming damage until next turn,
-        restores a small amount of MP (10% max MP, min 3), and recovers fast.
-        """
         actor = self.battlers[actor_id]
         actor.is_defending = True
 
         current_tick = actor.action_tick
         mp_gain = min(actor.max_mp - actor.mp, max(3, actor.max_mp // 10))
         actor.mp += mp_gain
+        jp = self._record_party_jp(actor, 4)
 
         result = ActionResult(
             actor_id=actor.id,
             actor_name=actor.name,
+            actor_job_id=actor.job_id,
             ability_id="defend",
             ability_name="Defend",
+            jp_gained=jp,
         )
         if mp_gain > 0:
             result.mp_restored[actor.id] = mp_gain
@@ -319,7 +316,6 @@ class CTBBattleEngine:
         ability_id: str,
         selected_target_id: str | None = None,
     ) -> ActionResult:
-        """Execute an ability, apply damage/healing/CTB shifts, and advance turn ticks."""
         actor = self.battlers[actor_id]
         ability = self.abilities[ability_id]
 
@@ -331,12 +327,15 @@ class CTBBattleEngine:
         actor.mp -= mp_cost
         current_tick = actor.action_tick
         targets = self.resolve_targets(actor, ability_id, selected_target_id)
+        jp = self._record_party_jp(actor, 8 if mp_cost > 0 else 6)
 
         result = ActionResult(
             actor_id=actor.id,
             actor_name=actor.name,
+            actor_job_id=actor.job_id,
             ability_id=ability_id,
             ability_name=ability["name"],
+            jp_gained=jp,
         )
         result.logs.append(f"{actor.name} uses {ability['name']}!")
 
@@ -400,7 +399,6 @@ class CTBBattleEngine:
         item_id: str,
         selected_target_id: str | None = None,
     ) -> ActionResult:
-        """Consume an item from the party's inventory, apply its effect, and advance CTB tick."""
         actor = self.battlers[actor_id]
         item = self.items[item_id]
 
@@ -423,12 +421,15 @@ class CTBBattleEngine:
         if self.inventory[item_id] <= 0:
             del self.inventory[item_id]
 
+        jp = self._record_party_jp(actor, 4)
         current_tick = actor.action_tick
         result = ActionResult(
             actor_id=actor.id,
             actor_name=actor.name,
+            actor_job_id=actor.job_id,
             ability_id=item_id,
             ability_name=item["name"],
+            jp_gained=jp,
         )
         result.logs.append(f"{actor.name} uses {item['name']} on {target.name}!")
 
@@ -482,20 +483,28 @@ class CTBBattleEngine:
         return None
 
     def calculate_rewards(self) -> dict[str, Any]:
-        """Sum XP, Astral Shards, and roll each enemy's item drop_table."""
+        """Sum XP, JP, Astral Shards, consumable/material drops, and equipment drops."""
         enemies = [b for b in self.battlers.values() if b.team == "enemy"]
         dropped_items: dict[str, int] = {}
+        dropped_equipment: list[str] = []
 
         for enemy in enemies:
             for drop in enemy.drop_table:
-                item_id = drop.get("item_id")
+                drop_id = drop.get("item_id")
                 chance = float(drop.get("chance", 0.0))
-                if item_id and item_id in self.items and self.rng.random() < chance:
+                if not drop_id or self.rng.random() >= chance:
+                    continue
+
+                if drop_id in self.items:
                     qty = int(drop.get("quantity", 1))
-                    dropped_items[item_id] = dropped_items.get(item_id, 0) + qty
+                    dropped_items[drop_id] = dropped_items.get(drop_id, 0) + qty
+                elif drop_id in self.equipment:
+                    dropped_equipment.append(drop_id)
 
         return {
             "xp": sum(e.xp_reward for e in enemies),
+            "jp": sum(e.jp_reward for e in enemies),
             "astral_shards": sum(e.shard_reward for e in enemies),
             "items": dropped_items,
+            "equipment": dropped_equipment,
         }

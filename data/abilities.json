@@ -29,6 +29,16 @@
     "ctb_shift_target": 35,
     "description": "Deals solid damage and pushes the target back in the turn order."
   },
+  "aegis_bash": {
+    "name": "Aegis Bash",
+    "type": "physical",
+    "mp_cost": 10,
+    "power": 1.25,
+    "delay_multiplier": 0.95,
+    "target": "single_enemy",
+    "ctb_shift_target": 20,
+    "description": "Shield-assisted blow that deals strong damage and slightly delays a foe."
+  },
   "lionheart_cleave": {
     "name": "Lionheart Cleave",
     "type": "physical",
@@ -38,6 +48,16 @@
     "target": "all_enemies",
     "ctb_shift_target": 0,
     "description": "Heavy sweeping strike hitting all foes, with longer recovery."
+  },
+  "warlord_banner": {
+    "name": "Warlord Banner",
+    "type": "control",
+    "mp_cost": 18,
+    "power": 0.0,
+    "delay_multiplier": 0.9,
+    "target": "all_allies",
+    "ctb_shift_target": -25,
+    "description": "Rallies the entire party forward on the CTB timeline."
   },
   "chrono_bolt": {
     "name": "Chrono Bolt",
@@ -59,6 +79,16 @@
     "ctb_shift_target": -35,
     "description": "Pulls an ally's next turn forward on the CTB timeline."
   },
+  "time_siphon": {
+    "name": "Time Siphon",
+    "type": "magical",
+    "mp_cost": 12,
+    "power": 1.15,
+    "delay_multiplier": 0.85,
+    "target": "single_enemy",
+    "ctb_shift_target": 25,
+    "description": "Steals temporal momentum, damaging and delaying a single foe."
+  },
   "slow_field": {
     "name": "Slow Field",
     "type": "control",
@@ -68,6 +98,16 @@
     "target": "all_enemies",
     "ctb_shift_target": 28,
     "description": "Distorts time around all enemies, delaying their upcoming turns."
+  },
+  "temporal_rift": {
+    "name": "Temporal Rift",
+    "type": "magical",
+    "mp_cost": 22,
+    "power": 1.65,
+    "delay_multiplier": 1.35,
+    "target": "all_enemies",
+    "ctb_shift_target": 20,
+    "description": "Tears spacetime across all enemies, dealing heavy magic damage and slowing them."
   },
   "mend_light": {
     "name": "Mend Light",
@@ -79,6 +119,16 @@
     "ctb_shift_target": 0,
     "description": "Restores HP to a single ally."
   },
+  "holy_smite": {
+    "name": "Holy Smite",
+    "type": "magical",
+    "mp_cost": 11,
+    "power": 1.35,
+    "delay_multiplier": 1.0,
+    "target": "single_enemy",
+    "ctb_shift_target": 0,
+    "description": "Calls down searing celestial radiance on a single enemy."
+  },
   "radiant_wave": {
     "name": "Radiant Wave",
     "type": "heal",
@@ -88,5 +138,35 @@
     "target": "all_allies",
     "ctb_shift_target": 0,
     "description": "Restores moderate HP to the entire party."
+  },
+  "divine_intervention": {
+    "name": "Divine Grace",
+    "type": "heal",
+    "mp_cost": 24,
+    "power": 1.45,
+    "delay_multiplier": 1.15,
+    "target": "all_allies",
+    "ctb_shift_target": -20,
+    "description": "Heals all allies and pulls their upcoming turns forward."
+  },
+  "phantom_flurry": {
+    "name": "Phantom Flurry",
+    "type": "physical",
+    "mp_cost": 11,
+    "power": 1.3,
+    "delay_multiplier": 0.7,
+    "target": "single_enemy",
+    "ctb_shift_target": 0,
+    "description": "Twin-blade assault with ultra-fast CTB recovery."
+  },
+  "eclipse_ambush": {
+    "name": "Eclipse Ambush",
+    "type": "physical",
+    "mp_cost": 18,
+    "power": 1.5,
+    "delay_multiplier": 0.9,
+    "target": "all_enemies",
+    "ctb_shift_target": 18,
+    "description": "Strikes every enemy from the shadows and disrupts their turn order."
   }
 }

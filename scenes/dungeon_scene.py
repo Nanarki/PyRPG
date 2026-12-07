@@ -28,7 +28,7 @@ DUNGEON_COLORS = {
 
 
 class DungeonScene(BaseScene):
-    """Multi-room procedural Cave/Dungeon crawler with chests, floor drops, and boss fights."""
+    """Multi-room procedural Cave/Dungeon crawler with chests, floor drops, gear loot, and boss fights."""
 
     def __init__(
         self,
@@ -52,8 +52,8 @@ class DungeonScene(BaseScene):
 
         self.jobs_data = load_json_data("jobs.json")
         self.items_data = load_json_data("items.json")
+        self.equipment_data = load_json_data("equipment.json")
 
-        # Generate deterministic seed per POI + run seed so re-entering feels consistent
         floor_seed = hash((self.run.world_seed, self.poi.id)) & 0x7FFFFFFF
         self.dungeon: DungeonMap = generate_dungeon(
             name=self.poi.name,
@@ -62,14 +62,12 @@ class DungeonScene(BaseScene):
             seed=floor_seed,
         )
 
-        # Player coordinates & smooth pixel interpolation
         self.player_x, self.player_y = self.dungeon.spawn_pos
         self.visual_x = float(self.player_x * TILE_SIZE)
         self.visual_y = float(self.player_y * TILE_SIZE)
         self.move_timer = 0.0
         self.move_delay = 0.11
 
-        # Fog-of-war revealed tiles
         self.revealed: set[tuple[int, int]] = set()
         self._reveal_around_player(radius=5)
 
@@ -81,7 +79,7 @@ class DungeonScene(BaseScene):
         self.anim_time = 0.0
         self.status_msg = (
             f"Entered {self.dungeon.name} (Danger Lv.{self.dungeon.danger_level}) — "
-            f"Find chests, loot drops, and defeat the Guardian!"
+            f"Find chests, loot drops, and defeat the Guardian! [I: Satchel]"
         )
 
     def _reveal_around_player(self, radius: int = 5) -> None:
@@ -198,7 +196,6 @@ class DungeonScene(BaseScene):
     # ==========================================================================
 
     def _on_step_dungeon_tile(self) -> None:
-        # 1. Auto-collect loose floor item drops
         drop = self.dungeon.get_floor_drop_at(self.player_x, self.player_y)
         if drop is not None:
             drop.collected = True
@@ -206,19 +203,16 @@ class DungeonScene(BaseScene):
             item_name = self.items_data.get(drop.item_id, {}).get("name", drop.item_id)
             self.status_msg = f"Picked up floor drop: +{drop.quantity} {item_name}!"
 
-        # 2. Check enemy encounter on this tile
         enemy = self.dungeon.get_enemy_at(self.player_x, self.player_y)
         if enemy is not None:
             self._start_dungeon_battle(enemy)
             return
 
-        # 3. Check treasure chest on this tile
         chest = self.dungeon.get_chest_at(self.player_x, self.player_y)
         if chest is not None and not chest.opened:
             self._open_chest(chest)
             return
 
-        # 4. Check entrance / exit stairs prompts
         pos = (self.player_x, self.player_y)
         if pos == self.dungeon.exit_pos:
             if self.dungeon.is_boss_defeated:
@@ -240,9 +234,14 @@ class DungeonScene(BaseScene):
             item_name = self.items_data.get(item_id, {}).get("name", item_id)
             loot_labels.append(f"+{qty} {item_name}")
 
+        for eq_id in chest.equipment:
+            if eq_id in self.equipment_data:
+                self.run.gear_bag.append(eq_id)
+                loot_labels.append(f"[GEAR] {self.equipment_data[eq_id]['name']}")
+
         loot_str = ", ".join(loot_labels) if loot_labels else "No items"
         self.status_msg = (
-            f"Opened Treasure Chest! +{chest.gold}g, +{chest.shards} Shards, {loot_str}"
+            f"Opened Chest! +{chest.gold}g, +{chest.shards} Shards, {loot_str}"
         )
 
     def _start_dungeon_battle(self, dungeon_enemy: DungeonEnemy) -> None:
@@ -253,8 +252,10 @@ class DungeonScene(BaseScene):
             if outcome == "victory":
                 dungeon_enemy.defeated = True
                 xp = int(rewards.get("xp", 0))
+                jp_bonus = int(rewards.get("jp", 0))
                 shards = int(rewards.get("astral_shards", 0))
                 dropped_items: dict[str, int] = rewards.get("items", {})
+                dropped_equipment: list[str] = rewards.get("equipment", [])
                 gold_earned = (40 if dungeon_enemy.is_boss else 18) * dungeon_enemy.danger_level
                 poi_type = self.poi.poi_type if dungeon_enemy.is_boss else None
 
@@ -262,7 +263,9 @@ class DungeonScene(BaseScene):
                     xp=xp,
                     shards=shards,
                     gold=gold_earned,
+                    jp_bonus=jp_bonus,
                     dropped_items=dropped_items,
+                    dropped_equipment=dropped_equipment,
                     meta=self.meta,
                     poi_type=poi_type,
                     jobs_data=self.jobs_data,
@@ -272,6 +275,9 @@ class DungeonScene(BaseScene):
                     self.poi.cleared = True
 
                 loot_parts = [f"+{qty} {self.items_data[iid]['name']}" for iid, qty in dropped_items.items()]
+                loot_parts.extend(
+                    [f"[GEAR] {self.equipment_data[gid]['name']}" for gid in dropped_equipment if gid in self.equipment_data]
+                )
                 loot_str = f" | Drops: {', '.join(loot_parts)}" if loot_parts else ""
                 note_suffix = f" ({' | '.join(notes)})" if notes else ""
 
@@ -284,7 +290,6 @@ class DungeonScene(BaseScene):
                         f"Victory! +{xp} XP, +{gold_earned}g, +{shards} Shards{loot_str}{note_suffix}"
                     )
             else:
-                # Pop DungeonScene back to OverworldScene and trigger roguelike defeat reset
                 self.manager.pop()
                 if self.on_party_defeat:
                     self.on_party_defeat()
@@ -297,6 +302,7 @@ class DungeonScene(BaseScene):
                 abilities_data=merged_abilities,
                 inventory=self.run.inventory,
                 on_battle_end=handle_battle_end,
+                on_party_action=lambda job_id, jp: self.run.award_job_points(job_id, jp, self.jobs_data),
             )
         )
 
@@ -306,6 +312,13 @@ class DungeonScene(BaseScene):
 
         if dungeon_enemy.is_boss:
             boss_mult = 1.45 if self.poi.poi_type == "dungeon" else 1.25
+            boss_gear_pool = (
+                ["astral_greatsword", "dusk_daggers", "seraph_vestments", "titan_gauntlets"]
+                if (lvl >= 3 or self.poi.poi_type == "dungeon")
+                else ["mythril_saber", "sanctuary_mace", "hourglass_wand", "titan_gauntlets"]
+            )
+            chosen_boss_gear = boss_gear_pool[(lvl + len(self.run.battles_won)) % len(boss_gear_pool)]
+
             return [
                 Battler(
                     id="e_guard_1",
@@ -324,7 +337,11 @@ class DungeonScene(BaseScene):
                     abilities=["chrono_bolt", "slow_field"],
                     xp_reward=40 * lvl,
                     shard_reward=10 * lvl,
-                    drop_table=[{"item_id": "aether_dust", "chance": 0.70}],
+                    jp_reward=9 * lvl,
+                    drop_table=[
+                        {"item_id": "aether_dust", "chance": 0.70},
+                        {"item_id": "chrono_orb", "chance": 0.20},
+                    ],
                 ),
                 Battler(
                     id="e_boss",
@@ -343,15 +360,21 @@ class DungeonScene(BaseScene):
                     abilities=["delay_strike", "lionheart_cleave"],
                     xp_reward=90 * lvl,
                     shard_reward=28 * lvl,
+                    jp_reward=20 * lvl,
                     drop_table=[
                         {"item_id": "golem_core", "chance": 0.90},
                         {"item_id": "aether_elixir", "chance": 0.45},
+                        {"item_id": chosen_boss_gear, "chance": 0.65},
                         {"item_id": "chrono_draught", "chance": 0.25 if self.poi.poi_type == "dungeon" else 0.0},
                     ],
                 ),
             ]
 
-        # Standard dungeon patrol pack
+        mob_gear_pool = ["iron_blade", "bronze_mace", "oak_staff", "twin_dirks", "iron_cuirass", "scholar_robe"]
+        if lvl >= 2:
+            mob_gear_pool.extend(["aegis_plate", "shadow_cloak", "swift_boots"])
+        chosen_mob_gear = mob_gear_pool[(lvl + dungeon_enemy.x + dungeon_enemy.y) % len(mob_gear_pool)]
+
         return [
             Battler(
                 id="e1",
@@ -370,10 +393,12 @@ class DungeonScene(BaseScene):
                 abilities=["quick_jab", "slash"] if dungeon_enemy.archetype == "beast" else ["chrono_bolt", "slash"],
                 xp_reward=45 * lvl,
                 shard_reward=12 * lvl,
+                jp_reward=10 * lvl,
                 drop_table=[
                     {"item_id": "beast_fang", "chance": 0.60},
                     {"item_id": "crimson_herb", "chance": 0.40},
                     {"item_id": "health_potion", "chance": 0.25},
+                    {"item_id": chosen_mob_gear, "chance": 0.28},
                 ],
             ),
             Battler(
@@ -393,6 +418,7 @@ class DungeonScene(BaseScene):
                 abilities=["quick_jab"],
                 xp_reward=35 * lvl,
                 shard_reward=9 * lvl,
+                jp_reward=8 * lvl,
                 drop_table=[
                     {"item_id": "aether_dust", "chance": 0.55},
                     {"item_id": "mana_tonic", "chance": 0.22},
@@ -472,7 +498,6 @@ class DungeonScene(BaseScene):
         start_row: int,
         end_row: int,
     ) -> None:
-        # 1. Loose Floor Drops (pulsing cyan/gold orbs)
         pulse = int(math.sin(self.anim_time * 6.0) * 2)
         for drop in self.dungeon.floor_drops:
             if drop.collected or (drop.x, drop.y) not in self.revealed:
@@ -484,7 +509,6 @@ class DungeonScene(BaseScene):
             pygame.draw.circle(surface, (80, 220, 190), (cx, cy), 8 + pulse)
             pygame.draw.circle(surface, (245, 255, 250), (cx, cy), 4)
 
-        # 2. Treasure Chests
         for chest in self.dungeon.chests:
             if (chest.x, chest.y) not in self.revealed:
                 continue
@@ -499,7 +523,6 @@ class DungeonScene(BaseScene):
             if not chest.opened:
                 pygame.draw.rect(surface, (255, 250, 220), pygame.Rect(box.centerx - 3, box.centery - 3, 6, 6))
 
-        # 3. Patrolling Enemies & Boss Guardian
         for enemy in self.dungeon.enemies:
             if enemy.defeated or (enemy.x, enemy.y) not in self.revealed:
                 continue
@@ -541,7 +564,8 @@ class DungeonScene(BaseScene):
         pygame.draw.rect(surface, COLORS["panel_border"], bottom_bar, width=1, border_radius=8)
 
         party_summary = " | ".join(
-            f"{m.name} Lv.{m.level} ({m.hp}/{m.max_hp} HP)" for m in self.run.party
+            f"{m.name} Lv.{m.level} [J.{self.run.get_job_level(m.job_id)}] ({m.hp}/{m.max_hp} HP)"
+            for m in self.run.party
         )
         p_surf = self.small_font.render(party_summary, True, COLORS["text_light"])
         surface.blit(p_surf, (bottom_bar.x + 14, bottom_bar.y + 12))
@@ -552,7 +576,7 @@ class DungeonScene(BaseScene):
             f"Chests: {unopened}/{len(self.dungeon.chests)}   "
             f"Foes: {remaining_mobs}   "
             f"Gold: {self.run.gold}g   "
-            f"[H: Heal] [ESC: Exit]"
+            f"[I: Satchel] [H: Heal] [ESC: Exit]"
         )
         info_surf = self.small_font.render(info_txt, True, COLORS["gold"])
         surface.blit(info_surf, (bottom_bar.right - info_surf.get_width() - 14, bottom_bar.y + 12))
@@ -577,18 +601,15 @@ class DungeonScene(BaseScene):
             col_rgb = DUNGEON_COLORS.get(tile, (60, 60, 70))
             pygame.draw.rect(surface, col_rgb, pygame.Rect(map_x + col * s, map_y + row * s, s, s))
 
-        # Chests (Gold dots)
         for chest in self.dungeon.chests:
             if not chest.opened and (chest.x, chest.y) in self.revealed:
                 pygame.draw.rect(surface, COLORS["gold"], pygame.Rect(map_x + chest.x * s, map_y + chest.y * s, s + 1, s + 1))
 
-        # Enemies (Red/Purple dots)
         for enemy in self.dungeon.enemies:
             if not enemy.defeated and (enemy.x, enemy.y) in self.revealed:
                 e_col = COLORS["purple"] if enemy.is_boss else COLORS["red"]
                 pygame.draw.rect(surface, e_col, pygame.Rect(map_x + enemy.x * s, map_y + enemy.y * s, s + 1, s + 1))
 
-        # Player dot
         if int(self.anim_time * 4) % 2 == 0:
             pygame.draw.rect(
                 surface,
