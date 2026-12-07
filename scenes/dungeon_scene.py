@@ -11,6 +11,7 @@ from core.run_state import RunState
 from core.world_gen import PointOfInterest
 from engine.scene_manager import BaseScene, SceneManager
 from scenes.battle_scene import BattleScene
+from scenes.inventory_scene import InventoryScene
 from settings import COLORS, CONTROLS, SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE
 
 
@@ -111,7 +112,9 @@ class DungeonScene(BaseScene):
             if event.key in CONTROLS["cancel"]:
                 self._leave_dungeon(f"Retreated from {self.dungeon.name} back to the overworld.")
                 return
-            if event.key == pygame.K_h:
+            if event.key == pygame.K_i:
+                self.manager.push(InventoryScene(self.manager, run=self.run, meta=self.meta))
+            elif event.key == pygame.K_h:
                 self._quick_use_health_potion()
             elif event.key in CONTROLS["confirm"]:
                 self._interact_current_tile()

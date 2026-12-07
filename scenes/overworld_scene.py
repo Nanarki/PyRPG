@@ -13,6 +13,7 @@ from engine.scene_manager import BaseScene, SceneManager
 from scenes.battle_scene import BattleScene
 from scenes.dungeon_scene import DungeonScene
 from scenes.town_scene import TownScene
+from scenes.inventory_scene import InventoryScene
 from settings import COLORS, CONTROLS, SCREEN_HEIGHT, SCREEN_WIDTH, TILE_SIZE
 
 
@@ -120,7 +121,7 @@ class OverworldScene(BaseScene):
     # INPUT & MOVEMENT
     # ==========================================================================
 
-    def handle_events(self, events: list[pygame.event.Event]) -> None:
+    def handle_events(self, events: list[pygame.event.Event]) -> None:  
         for event in events:
             if event.type != pygame.KEYDOWN:
                 continue
@@ -129,6 +130,8 @@ class OverworldScene(BaseScene):
                 poi = self.world.get_poi_at(self.player_x, self.player_y)
                 if poi is not None:
                     self._interact_with_poi(poi)
+            elif event.key == pygame.K_i:
+                self.manager.push(InventoryScene(self.manager, run=self.run, meta=self.meta))
             elif event.key == pygame.K_h:
                 self._quick_use_health_potion()
             elif event.key == pygame.K_b:
@@ -139,7 +142,7 @@ class OverworldScene(BaseScene):
                 self.status_msg = (
                     f"Started new run (Seed #{self.world.seed}) — "
                     f"Slots: {len(self.run.party)}/{self.meta.max_party_slots}"
-                )
+                )   
 
     def _quick_use_health_potion(self) -> None:
         injured = [m for m in self.run.party if m.is_alive and m.hp < m.max_hp]
