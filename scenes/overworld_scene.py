@@ -28,14 +28,14 @@ TERRAIN_COLORS = {
 }
 
 POI_COLORS = {
-    "town": (245, 197, 66),     # Gold
-    "cave": (72, 202, 212),     # Cyan
-    "dungeon": (176, 96, 245),  # Purple
+    "town": (245, 197, 66),
+    "cave": (72, 202, 212),
+    "dungeon": (176, 96, 245),
 }
 
 
 class OverworldScene(BaseScene):
-    """Free-roaming 2D procedural overworld wired to MetaState, RunState, and BattleScene."""
+    """Free-roaming 2D procedural overworld wired to MetaState, RunState, TownScene, and BattleScene."""
 
     def __init__(
         self,
@@ -49,9 +49,9 @@ class OverworldScene(BaseScene):
         self.small_font = pygame.font.Font(None, 20)
 
         self.jobs_data = load_json_data("jobs.json")
+        self.items_data = load_json_data("items.json")
         self.selected_jobs = selected_jobs or ["warrior", "cleric", "chronomancer", "shadowblade"]
 
-        # Load persistent meta-progression & start a new run
         self.meta: MetaState = MetaState.load()
         self.run: RunState = RunState.start_new_run(
             self.meta,
@@ -61,31 +61,26 @@ class OverworldScene(BaseScene):
         )
         self.world: WorldMap = generate_world(width=84, height=64, seed=self.run.world_seed)
 
-        # Grid position & smooth pixel interpolation
         self.player_x, self.player_y = self.world.spawn_pos
         self.visual_x = float(self.player_x * TILE_SIZE)
         self.visual_y = float(self.player_y * TILE_SIZE)
         self.move_timer = 0.0
         self.move_delay = 0.11
 
-        # Scrolling camera top-left coordinates in world pixels
         self.cam_x = 0.0
         self.cam_y = 0.0
         self._snap_camera()
 
-        # Pre-render minimap surface
         self.minimap_scale = 2
         self.minimap_surface = self._build_minimap_surface()
 
         self.rng = random.Random(self.world.seed)
         self.anim_time = 0.0
         self.status_msg = (
-            f"Arrived at {self.world.pois[0].name} "
-            f"(Party: {len(self.run.party)}/{self.meta.max_party_slots} slots). WASD / Arrows to explore."
+            f"Arrived at {self.world.pois[0].name} — Press ENTER to enter Town, or WASD/Arrows to explore."
         )
 
     def _start_fresh_run(self, seed: int | None = None) -> None:
-        """Reload MetaState and generate a fresh run & world (preserving banked Astral Shards)."""
         self.meta = MetaState.load()
         self.run = RunState.start_new_run(
             self.meta,
@@ -132,6 +127,8 @@ class OverworldScene(BaseScene):
                 poi = self.world.get_poi_at(self.player_x, self.player_y)
                 if poi is not None:
                     self._interact_with_poi(poi)
+            elif event.key == pygame.K_h:
+                self._quick_use_health_potion()
             elif event.key == pygame.K_b:
                 danger = self.world.get_danger_level(self.player_x, self.player_y)
                 self._start_battle(danger_level=danger, source_poi=None)
@@ -139,9 +136,21 @@ class OverworldScene(BaseScene):
                 self._start_fresh_run(seed=None)
                 self.status_msg = (
                     f"Started new run (Seed #{self.world.seed}) — "
-                    f"Slots: {len(self.run.party)}/{self.meta.max_party_slots}, "
-                    f"Summons: {len(self.run.equipped_summons)}"
+                    f"Slots: {len(self.run.party)}/{self.meta.max_party_slots}"
                 )
+
+    def _quick_use_health_potion(self) -> None:
+        injured = [m for m in self.run.party if m.is_alive and m.hp < m.max_hp]
+        if not injured:
+            self.status_msg = "Everyone is already at full HP!"
+            return
+        most_hurt = min(injured, key=lambda m: m.hp / max(1, m.max_hp))
+        for potion_id in ("health_potion", "hi_potion"):
+            if self.run.get_item_count(potion_id) > 0:
+                _, msg = self.run.use_consumable_on_member(potion_id, most_hurt, self.items_data)
+                self.status_msg = msg
+                return
+        self.status_msg = "No Health Potions in satchel! Visit a Town Shop to buy some."
 
     def update(self, dt: float) -> None:
         self.anim_time += dt
@@ -190,7 +199,7 @@ class OverworldScene(BaseScene):
         poi = self.world.get_poi_at(self.player_x, self.player_y)
         if poi is not None:
             if poi.poi_type == "town":
-                self.status_msg = f"{poi.name} (Town) — Press ENTER to Rest & Restore Party"
+                self.status_msg = f"{poi.name} (Town) — Press ENTER to visit Inn, Shop & Shrine"
             elif poi.cleared:
                 self.status_msg = f"{poi.name} (Cleared) — Press ENTER to Delve Again"
             else:
@@ -210,7 +219,7 @@ class OverworldScene(BaseScene):
     # POI INTERACTIONS & BATTLE LAUNCHING
     # ==========================================================================
 
-    def _interact_with_poi(self, poi: PointOfInterest) -> None: 
+    def _interact_with_poi(self, poi: PointOfInterest) -> None:
         if poi.poi_type == "town":
             self.manager.push(
                 TownScene(
@@ -228,14 +237,19 @@ class OverworldScene(BaseScene):
         enemies = self._build_encounter_enemies(danger_level, source_poi)
         merged_abilities = self.run.build_battle_abilities()
 
-        def handle_battle_end(outcome: str, rewards: dict[str, int]) -> None:
+        def handle_battle_end(outcome: str, rewards: dict[str, object]) -> None:
             if outcome == "victory":
+                xp = int(rewards.get("xp", 0))  # type: ignore[arg-type]
+                shards = int(rewards.get("astral_shards", 0))  # type: ignore[arg-type]
+                dropped_items: dict[str, int] = rewards.get("items", {})  # type: ignore[assignment]
                 gold_earned = 15 * danger_level + (35 * danger_level if source_poi else 0)
                 poi_type = source_poi.poi_type if source_poi is not None else None
+
                 notes = self.run.award_battle_victory(
-                    xp=rewards.get("xp", 0),
-                    shards=rewards.get("astral_shards", 0),
+                    xp=xp,
+                    shards=shards,
                     gold=gold_earned,
+                    dropped_items=dropped_items,
                     meta=self.meta,
                     poi_type=poi_type,
                     jobs_data=self.jobs_data,
@@ -243,13 +257,13 @@ class OverworldScene(BaseScene):
                 if source_poi is not None:
                     source_poi.cleared = True
 
+                loot_parts = [f"+{qty} {self.items_data[iid]['name']}" for iid, qty in dropped_items.items()]
+                loot_str = f" | Loot: {', '.join(loot_parts)}" if loot_parts else ""
                 note_suffix = f" ({' | '.join(notes)})" if notes else ""
                 self.status_msg = (
-                    f"Victory! +{rewards['xp']} XP, +{gold_earned}g, "
-                    f"+{rewards['astral_shards']} Shards{note_suffix}"
+                    f"Victory! +{xp} XP, +{gold_earned}g, +{shards} Shards{loot_str}{note_suffix}"
                 )
             else:
-                # Roguelike defeat: record run end, keep banked Astral Shards, start fresh run
                 self.run.finish_run(self.meta, victory=False)
                 banked = self.meta.astral_shards
                 self._start_fresh_run(seed=None)
@@ -263,6 +277,7 @@ class OverworldScene(BaseScene):
                 party=self.run.party,
                 enemies=enemies,
                 abilities_data=merged_abilities,
+                inventory=self.run.inventory,
                 on_battle_end=handle_battle_end,
             )
         )
@@ -289,6 +304,11 @@ class OverworldScene(BaseScene):
                 abilities=["quick_jab", "slash"],
                 xp_reward=40 * danger_level,
                 shard_reward=10 * danger_level,
+                drop_table=[
+                    {"item_id": "beast_fang", "chance": 0.55},
+                    {"item_id": "crimson_herb", "chance": 0.35},
+                    {"item_id": "health_potion", "chance": 0.20},
+                ],
             ),
             Battler(
                 id="e2",
@@ -307,6 +327,10 @@ class OverworldScene(BaseScene):
                 abilities=["chrono_bolt", "slow_field"],
                 xp_reward=45 * danger_level,
                 shard_reward=12 * danger_level,
+                drop_table=[
+                    {"item_id": "aether_dust", "chance": 0.55},
+                    {"item_id": "mana_tonic", "chance": 0.20},
+                ],
             ),
         ]
 
@@ -331,12 +355,16 @@ class OverworldScene(BaseScene):
                     abilities=["delay_strike", "lionheart_cleave"],
                     xp_reward=80 * danger_level,
                     shard_reward=25 * danger_level,
+                    drop_table=[
+                        {"item_id": "golem_core", "chance": 0.85},
+                        {"item_id": "aether_elixir", "chance": 0.40},
+                    ],
                 )
             )
         return enemies
 
     # ==========================================================================
-    # RENDERING (VIEWPORT CULLED)
+    # RENDERING
     # ==========================================================================
 
     def draw(self, surface: pygame.Surface) -> None:
@@ -459,15 +487,16 @@ class OverworldScene(BaseScene):
         pygame.draw.rect(surface, COLORS["panel_bg"], party_bar, border_radius=8)
         pygame.draw.rect(surface, COLORS["panel_border"], party_bar, width=1, border_radius=8)
 
-        party_summary = "  |  ".join(
+        party_summary = " | ".join(
             f"{m.name} Lv.{m.level} ({m.hp}/{m.max_hp} HP)" for m in self.run.party
         )
         p_surf = self.small_font.render(party_summary, True, COLORS["text_light"])
         surface.blit(p_surf, (party_bar.x + 14, party_bar.y + 12))
 
+        hp_pots = self.run.get_item_count("health_potion") + self.run.get_item_count("hi_potion")
+        mp_pots = self.run.get_item_count("mana_tonic")
         meta_surf = self.small_font.render(
-            f"Run XP: {self.run.run_xp}   Gold: {self.run.gold}g   "
-            f"Banked Shards: {self.meta.astral_shards}   [R] New Run",
+            f"Potions: {hp_pots} HP / {mp_pots} MP [H: Heal]   Gold: {self.run.gold}g   Shards: {self.meta.astral_shards}",
             True,
             COLORS["gold"],
         )

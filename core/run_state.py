@@ -17,7 +17,8 @@ class RunState:
 
     party: list[Battler]
     equipped_summons: list[str] = field(default_factory=list)
-    gold: int = 50
+    inventory: dict[str, int] = field(default_factory=dict)
+    gold: int = 60
     run_xp: int = 0
     battles_won: int = 0
     caves_cleared: int = 0
@@ -33,8 +34,8 @@ class RunState:
         world_seed: int | None = None,
     ) -> RunState:
         """
-        Build a starting party constrained by MetaState's unlocked jobs and max_party_slots.
-        Any unlocked summons from MetaState are attached to the party's battle abilities.
+        Build a starting party constrained by MetaState's unlocked jobs and max_party_slots,
+        and stock the starter satchel with basic potions.
         """
         jobs = jobs_data or load_json_data("jobs.json")
 
@@ -62,23 +63,91 @@ class RunState:
                     member.abilities.append(summon_id)
             party.append(member)
 
+        starter_inventory = {
+            "health_potion": 2,
+            "mana_tonic": 1,
+        }
+
         return cls(
             party=party,
             equipped_summons=list(meta.unlocked_summons),
-            gold=50,
+            inventory=starter_inventory,
+            gold=60,
             run_xp=0,
             world_seed=world_seed if world_seed is not None else random.randint(1000, 999999),
         )
+
+    # ==========================================================================
+    # INVENTORY & CONSUMABLE HELPERS
+    # ==========================================================================
+
+    def add_item(self, item_id: str, quantity: int = 1) -> None:
+        if quantity <= 0:
+            return
+        self.inventory[item_id] = self.inventory.get(item_id, 0) + quantity
+
+    def get_item_count(self, item_id: str) -> int:
+        return self.inventory.get(item_id, 0)
+
+    def use_consumable_on_member(
+        self,
+        item_id: str,
+        member: Battler,
+        items_data: dict[str, Any] | None = None,
+    ) -> tuple[bool, str]:
+        """Use a consumable item outside combat (e.g., on the overworld)."""
+        items = items_data or load_json_data("items.json")
+        if self.get_item_count(item_id) <= 0 or item_id not in items:
+            return False, "Item not available."
+
+        item = items[item_id]
+        if item.get("category") != "consumable":
+            return False, f"{item['name']} is an alchemy material and cannot be consumed directly."
+
+        effect = item.get("effect_type")
+        if effect == "heal_hp":
+            if not member.is_alive or member.hp >= member.max_hp:
+                return False, f"{member.name} does not need HP healing."
+            healed = min(member.max_hp - member.hp, int(item.get("power", 50)))
+            member.hp += healed
+            msg = f"Used {item['name']} on {member.name} (+{healed} HP)."
+        elif effect == "heal_mp":
+            if not member.is_alive or member.mp >= member.max_mp:
+                return False, f"{member.name} does not need MP recovery."
+            restored = min(member.max_mp - member.mp, int(item.get("power", 25)))
+            member.mp += restored
+            msg = f"Used {item['name']} on {member.name} (+{restored} MP)."
+        elif effect == "heal_both":
+            if not member.is_alive or (member.hp >= member.max_hp and member.mp >= member.max_mp):
+                return False, f"{member.name} is already at full HP and MP."
+            healed = min(member.max_hp - member.hp, int(item.get("hp_power", 60)))
+            restored = min(member.max_mp - member.mp, int(item.get("mp_power", 20)))
+            member.hp += healed
+            member.mp += restored
+            msg = f"Used {item['name']} on {member.name} (+{healed} HP, +{restored} MP)."
+        elif effect == "revive":
+            if member.is_alive:
+                return False, f"{member.name} is already conscious."
+            member.hp = max(1, int(member.max_hp * float(item.get("power", 0.4))))
+            msg = f"Revived {member.name} with {member.hp} HP!"
+        else:
+            return False, "Unknown item effect."
+
+        self.inventory[item_id] -= 1
+        if self.inventory[item_id] <= 0:
+            del self.inventory[item_id]
+        return True, msg
+
+    # ==========================================================================
+    # COMBAT & REWARD PROGRESSION
+    # ==========================================================================
 
     def build_battle_abilities(
         self,
         base_abilities: dict[str, Any] | None = None,
         summons_data: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """
-        Merge abilities.json with unlocked summons from summons.json so CTBBattleEngine
-        can execute summons seamlessly alongside normal job skills.
-        """
+        """Merge abilities.json with unlocked summons from summons.json."""
         merged = dict(base_abilities or load_json_data("abilities.json"))
         summons = summons_data or load_json_data("summons.json")
 
@@ -92,22 +161,22 @@ class RunState:
         xp: int,
         shards: int,
         gold: int = 0,
+        dropped_items: dict[str, int] | None = None,
         meta: MetaState | None = None,
         poi_type: str | None = None,
         jobs_data: dict[str, Any] | None = None,
     ) -> list[str]:
-        """
-        Apply post-battle rewards:
-        - XP levels up the active party for the current run
-        - Gold adds to in-run spending money
-        - Astral Shards bank directly into MetaState (persistent across runs)
-        """
+        """Apply post-battle XP, Gold, Astral Shards, and dropped items."""
         jobs = jobs_data or load_json_data("jobs.json")
         events: list[str] = []
 
         self.battles_won += 1
         self.gold += max(0, gold)
         self.run_xp += max(0, xp)
+
+        if dropped_items:
+            for item_id, qty in dropped_items.items():
+                self.add_item(item_id, qty)
 
         if poi_type == "cave":
             self.caves_cleared += 1
@@ -150,7 +219,7 @@ class RunState:
         return events
 
     def rest_party(self) -> None:
-        """Restore full HP and MP to all party members (used at Towns)."""
+        """Restore full HP and MP to all party members."""
         for member in self.party:
             member.hp = member.max_hp
             member.mp = member.max_mp
@@ -167,26 +236,3 @@ class RunState:
             "dungeons_cleared": self.dungeons_cleared,
             "total_astral_shards": meta.astral_shards,
         }
-
-
-if __name__ == "__main__":
-    jobs = load_json_data("jobs.json")
-    summons = load_json_data("summons.json")
-
-    meta = MetaState.load()
-    print(
-        f"Loaded MetaSave -> Shards: {meta.astral_shards} | "
-        f"Slots: {meta.max_party_slots} | Jobs: {meta.unlocked_jobs} | Summons: {meta.unlocked_summons}"
-    )
-
-    run = RunState.start_new_run(meta, selected_jobs=["warrior", "cleric", "shadowblade"], jobs_data=jobs)
-    print(f"Active Run Party ({len(run.party)}/{meta.max_party_slots} slots): {[m.name for m in run.party]}")
-
-    notes = run.award_battle_victory(xp=120, shards=65, gold=40, meta=meta, poi_type="dungeon", jobs_data=jobs)
-    print("Post-Battle Notes:", notes)
-    print(f"Banked Astral Shards in saves/meta_save.json: {meta.astral_shards}")
-
-    if meta.unlock_next_party_slot():
-        print(f"Unlocked 3rd party slot! Remaining Shards: {meta.astral_shards}")
-    if meta.unlock_summon("ignis_warden", summons):
-        print(f"Unlocked Summon: Ignis! Remaining Shards: {meta.astral_shards}")

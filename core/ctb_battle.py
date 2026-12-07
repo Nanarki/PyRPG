@@ -13,8 +13,10 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 def load_json_data(filename: str) -> dict[str, Any]:
     """Load a JSON file from the project's data/ directory."""
     filepath = DATA_DIR / filename
-    with filepath.open("r", encoding="utf-8") as f:
-        return json.load(f)
+    content = filepath.read_text(encoding="utf-8").strip()
+    if not content:
+        raise ValueError(f"Data file is empty or unsaved: {filepath}")
+    return json.loads(content)
 
 
 @dataclass
@@ -38,6 +40,7 @@ class Battler:
     action_tick: int = 0
     xp_reward: int = 0
     shard_reward: int = 0
+    drop_table: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def is_alive(self) -> bool:
@@ -107,7 +110,7 @@ class TurnPreviewEntry:
 
 @dataclass
 class ActionResult:
-    """Structured outcome of a combat action for UI animations and battle logs."""
+    """Structured outcome of a combat ability or item usage for UI popups and logs."""
 
     actor_id: str
     actor_name: str
@@ -116,6 +119,7 @@ class ActionResult:
     logs: list[str] = field(default_factory=list)
     damage_dealt: dict[str, int] = field(default_factory=dict)
     healing_done: dict[str, int] = field(default_factory=dict)
+    mp_restored: dict[str, int] = field(default_factory=dict)
     ctb_shifts: dict[str, int] = field(default_factory=dict)
     defeated_ids: list[str] = field(default_factory=list)
 
@@ -128,14 +132,17 @@ class CTBBattleEngine:
         party: list[Battler],
         enemies: list[Battler],
         abilities_data: dict[str, Any] | None = None,
+        items_data: dict[str, Any] | None = None,
+        inventory: dict[str, int] | None = None,
         rng_seed: int | None = None,
     ) -> None:
         self.abilities = abilities_data or load_json_data("abilities.json")
+        self.items = items_data or load_json_data("items.json")
+        self.inventory: dict[str, int] = inventory if inventory is not None else {}
         self.rng = random.Random(rng_seed)
         self.battlers: dict[str, Battler] = {}
 
         for index, unit in enumerate(party + enemies):
-            # Initial action_tick equals base_delay plus a tiny index tie-breaker
             unit.action_tick = unit.base_delay + index
             self.battlers[unit.id] = unit
 
@@ -145,12 +152,24 @@ class CTBBattleEngine:
             units = [b for b in units if b.team == team]
         return units
 
+    def get_fallen_battlers(self, team: str) -> list[Battler]:
+        return [b for b in self.battlers.values() if b.team == team and not b.is_alive]
+
     def get_active_battler(self) -> Battler | None:
         """Return the living battler with the lowest action_tick."""
         living = self.get_living_battlers()
         if not living:
             return None
         return min(living, key=lambda b: (b.action_tick, -b.speed, b.id))
+
+    def get_usable_consumables(self) -> list[str]:
+        """Return consumable item IDs currently in the party's inventory with count > 0."""
+        usable: list[str] = []
+        for item_id, count in self.inventory.items():
+            if count > 0 and item_id in self.items:
+                if self.items[item_id].get("category") == "consumable":
+                    usable.append(item_id)
+        return usable
 
     def get_valid_targets(self, actor: Battler, ability_id: str) -> list[Battler]:
         """Return all valid living targets for an ability."""
@@ -166,10 +185,17 @@ class CTBBattleEngine:
             return [actor] if actor.is_alive else []
         return []
 
+    def get_valid_item_targets(self, actor: Battler, item_id: str) -> list[Battler]:
+        """Return valid targets for a consumable item."""
+        item = self.items[item_id]
+        target_mode = item.get("target", "single_ally")
+        if target_mode == "dead_ally":
+            return self.get_fallen_battlers(team=actor.team)
+        return self.get_living_battlers(team=actor.team)
+
     def resolve_targets(
         self, actor: Battler, ability_id: str, selected_target_id: str | None = None
     ) -> list[Battler]:
-        """Resolve which battlers are affected given an ability and optional target ID."""
         ability = self.abilities[ability_id]
         target_mode = ability["target"]
         valid = self.get_valid_targets(actor, ability_id)
@@ -190,17 +216,16 @@ class CTBBattleEngine:
         steps: int = 8,
         preview_ability_id: str | None = None,
         preview_target_id: str | None = None,
+        preview_item_id: str | None = None,
     ) -> list[TurnPreviewEntry]:
         """
         Simulate the next `steps` turns without mutating real battle state.
-        Passing `preview_ability_id` and `preview_target_id` shows how hovering over
-        an ability shifts future turns on the FFX timeline.
+        Supports previewing both abilities and fast consumable items.
         """
         active = self.get_active_battler()
         if not active:
             return []
 
-        # Create lightweight simulation copies of living units
         sim_units = [
             {
                 "id": b.id,
@@ -215,8 +240,11 @@ class CTBBattleEngine:
         sim_map = {u["id"]: u for u in sim_units}
         current_tick = active.action_tick
 
-        # If previewing a specific ability, apply its delay and CTB shift on step 0
-        if preview_ability_id and preview_ability_id in self.abilities:
+        if preview_item_id and preview_item_id in self.items:
+            item = self.items[preview_item_id]
+            actor_sim = sim_map[active.id]
+            actor_sim["tick"] += int(actor_sim["base_delay"] * item.get("delay_multiplier", 0.75))
+        elif preview_ability_id and preview_ability_id in self.abilities:
             ability = self.abilities[preview_ability_id]
             actor_sim = sim_map[active.id]
             actor_sim["tick"] += int(actor_sim["base_delay"] * ability["delay_multiplier"])
@@ -238,10 +266,9 @@ class CTBBattleEngine:
                     name=next_unit["name"],
                     team=next_unit["team"],
                     projected_tick=next_unit["tick"],
-                    is_active_actor=(idx == 0 and preview_ability_id is None),
+                    is_active_actor=(idx == 0 and preview_ability_id is None and preview_item_id is None),
                 )
             )
-            # Advance simulated actor by standard 1.0 delay for subsequent turns
             next_unit["tick"] += next_unit["base_delay"]
 
         return timeline
@@ -304,7 +331,6 @@ class CTBBattleEngine:
                     f"  -> {target.name} recovers {actual_heal} HP ({target.hp}/{target.max_hp} HP)."
                 )
 
-            # Apply CTB timeline push/pull to living targets
             if target.is_alive and ctb_shift != 0:
                 old_tick = target.action_tick
                 target.action_tick = max(current_tick + 1, target.action_tick + ctb_shift)
@@ -315,13 +341,81 @@ class CTBBattleEngine:
                     f"  -> {target.name}'s turn is {direction} by {abs(actual_shift)} ticks!"
                 )
 
-        # Advance the acting unit's own CTB recovery tick
         recovery = int(actor.base_delay * ability.get("delay_multiplier", 1.0))
         actor.action_tick = current_tick + max(1, recovery)
         return result
 
+    def execute_item(
+        self,
+        actor_id: str,
+        item_id: str,
+        selected_target_id: str | None = None,
+    ) -> ActionResult:
+        """Consume an item from the party's inventory, apply its effect, and advance CTB tick."""
+        actor = self.battlers[actor_id]
+        item = self.items[item_id]
+
+        if self.inventory.get(item_id, 0) <= 0:
+            raise ValueError(f"No {item['name']} remaining in inventory.")
+
+        valid_targets = self.get_valid_item_targets(actor, item_id)
+        if not valid_targets:
+            raise ValueError(f"No valid targets for {item['name']}.")
+
+        target = valid_targets[0]
+        if selected_target_id:
+            for candidate in valid_targets:
+                if candidate.id == selected_target_id:
+                    target = candidate
+                    break
+
+        # Consume 1 item from shared satchel
+        self.inventory[item_id] -= 1
+        if self.inventory[item_id] <= 0:
+            del self.inventory[item_id]
+
+        current_tick = actor.action_tick
+        result = ActionResult(
+            actor_id=actor.id,
+            actor_name=actor.name,
+            ability_id=item_id,
+            ability_name=item["name"],
+        )
+        result.logs.append(f"{actor.name} uses {item['name']} on {target.name}!")
+
+        effect = item.get("effect_type")
+        if effect == "heal_hp":
+            healed = min(target.max_hp - target.hp, int(item.get("power", 50)))
+            target.hp += healed
+            result.healing_done[target.id] = healed
+            result.logs.append(f"  -> {target.name} recovers {healed} HP ({target.hp}/{target.max_hp} HP).")
+        elif effect == "heal_mp":
+            restored = min(target.max_mp - target.mp, int(item.get("power", 25)))
+            target.mp += restored
+            result.mp_restored[target.id] = restored
+            result.logs.append(f"  -> {target.name} recovers {restored} MP ({target.mp}/{target.max_mp} MP).")
+        elif effect == "heal_both":
+            healed = min(target.max_hp - target.hp, int(item.get("hp_power", 60)))
+            restored = min(target.max_mp - target.mp, int(item.get("mp_power", 20)))
+            target.hp += healed
+            target.mp += restored
+            if healed > 0:
+                result.healing_done[target.id] = healed
+            if restored > 0:
+                result.mp_restored[target.id] = restored
+            result.logs.append(f"  -> {target.name} recovers {healed} HP and {restored} MP!")
+        elif effect == "revive":
+            revived_hp = max(1, int(target.max_hp * float(item.get("power", 0.45))))
+            target.hp = revived_hp
+            target.action_tick = current_tick + target.base_delay
+            result.healing_done[target.id] = revived_hp
+            result.logs.append(f"  -> {target.name} is revived with {revived_hp} HP!")
+
+        recovery = int(actor.base_delay * item.get("delay_multiplier", 0.75))
+        actor.action_tick = current_tick + max(1, recovery)
+        return result
+
     def choose_enemy_action(self, enemy_id: str) -> tuple[str, str | None]:
-        """Simple AI helper that picks an affordable ability and a living target."""
         enemy = self.battlers[enemy_id]
         affordable = [
             ab_id for ab_id in enemy.abilities if self.abilities[ab_id].get("mp_cost", 0) <= enemy.mp
@@ -332,106 +426,27 @@ class CTBBattleEngine:
         return chosen_ability, target_id
 
     def is_battle_over(self) -> str | None:
-        """Returns 'victory', 'defeat', or None if combat is ongoing."""
         if not self.get_living_battlers(team="enemy"):
             return "victory"
         if not self.get_living_battlers(team="party"):
             return "defeat"
         return None
 
-    def calculate_rewards(self) -> dict[str, int]:
-        """Sum XP (for current run) and Astral Shards (for meta progression)."""
+    def calculate_rewards(self) -> dict[str, Any]:
+        """Sum XP, Astral Shards, and roll each enemy's item drop_table."""
         enemies = [b for b in self.battlers.values() if b.team == "enemy"]
+        dropped_items: dict[str, int] = {}
+
+        for enemy in enemies:
+            for drop in enemy.drop_table:
+                item_id = drop.get("item_id")
+                chance = float(drop.get("chance", 0.0))
+                if item_id and item_id in self.items and self.rng.random() < chance:
+                    qty = int(drop.get("quantity", 1))
+                    dropped_items[item_id] = dropped_items.get(item_id, 0) + qty
+
         return {
             "xp": sum(e.xp_reward for e in enemies),
             "astral_shards": sum(e.shard_reward for e in enemies),
+            "items": dropped_items,
         }
-
-
-# ==============================================================================
-# STANDALONE TERMINAL TEST (Run: python -m core.ctb_battle)
-# ==============================================================================
-
-if __name__ == "__main__":
-    jobs = load_json_data("jobs.json")
-    abilities = load_json_data("abilities.json")
-
-    party = [
-        Battler.from_job("p1", "Alden (Vanguard)", "warrior", jobs, level=2, team="party"),
-        Battler.from_job("p2", "Lyra (Chrono)", "chronomancer", jobs, level=2, team="party"),
-    ]
-    enemies = [
-        Battler(
-            id="e1",
-            name="Clockwork Hound",
-            team="enemy",
-            job_id="beast",
-            level=2,
-            max_hp=115,
-            hp=115,
-            max_mp=20,
-            mp=20,
-            atk=15,
-            defense=9,
-            mag=6,
-            speed=13,
-            abilities=["quick_jab", "slash"],
-            xp_reward=45,
-            shard_reward=12,
-        ),
-        Battler(
-            id="e2",
-            name="Stone Golem",
-            team="enemy",
-            job_id="construct",
-            level=2,
-            max_hp=160,
-            hp=160,
-            max_mp=10,
-            mp=10,
-            atk=19,
-            defense=14,
-            mag=4,
-            speed=8,
-            abilities=["slash"],
-            xp_reward=60,
-            shard_reward=18,
-        ),
-    ]
-
-    battle = CTBBattleEngine(party, enemies, abilities, rng_seed=42)
-
-    print("=== INITIAL CTB TURN ORDER ===")
-    for idx, entry in enumerate(battle.preview_turn_order(6), start=1):
-        print(f"  {idx}. {entry.name} (tick {entry.projected_tick})")
-
-    print("\n=== PREVIEW IF LYRA USES 'HASTE PULSE' ON ALDEN ===")
-    for idx, entry in enumerate(
-        battle.preview_turn_order(6, preview_ability_id="haste_pulse", preview_target_id="p1"),
-        start=1,
-    ):
-        print(f"  {idx}. {entry.name} (tick {entry.projected_tick})")
-
-    print("\n=== SIMULATING FULL BATTLE ===")
-    turn_count = 0
-    while battle.is_battle_over() is None and turn_count < 30:
-        turn_count += 1
-        active = battle.get_active_battler()
-        assert active is not None
-
-        if active.team == "party":
-            # Pick a tactical move if MP allows
-            if active.job_id == "chronomancer" and active.mp >= 12 and turn_count == 1:
-                ab_id, tgt_id = "haste_pulse", "p1"
-            elif active.job_id == "warrior" and active.mp >= 8:
-                ab_id, tgt_id = "delay_strike", None
-            else:
-                ab_id, tgt_id = "slash", None
-        else:
-            ab_id, tgt_id = battle.choose_enemy_action(active.id)
-
-        outcome = battle.execute_ability(active.id, ab_id, tgt_id)
-        for line in outcome.logs:
-            print(line)
-
-    print(f"\nBattle Result: {battle.is_battle_over()} | Rewards: {battle.calculate_rewards()}")

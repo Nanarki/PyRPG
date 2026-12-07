@@ -17,11 +17,12 @@ SLOT_LABELS = {
     "weapon": "WPN",
     "armor": "ARM",
     "accessory": "ACC",
+    "consumable": "POTION",
 }
 
 
 class TownScene(BaseScene):
-    """Interactive Town hub with Inn healing, Gold Equipment Shop, and Astral Shrine."""
+    """Interactive Town hub with Inn healing, Potion & Equipment Shop, and Astral Shrine."""
 
     def __init__(
         self,
@@ -43,55 +44,78 @@ class TownScene(BaseScene):
         self.small_font = pygame.font.Font(None, 19)
 
         self.equipment_data: dict[str, Any] = load_json_data("equipment.json")
+        self.items_data: dict[str, Any] = load_json_data("items.json")
         self.jobs_data: dict[str, Any] = load_json_data("jobs.json")
         self.summons_data: dict[str, Any] = load_json_data("summons.json")
 
-        # Ensure default unlocked gear exists in MetaState even on older saves
         for item_id, item in self.equipment_data.items():
             if item.get("unlocked_by_default") and item_id not in self.meta.unlocked_equipment:
                 self.meta.unlocked_equipment.append(item_id)
 
-        # Track equipped item IDs per battler on RunState: {battler_id: {"weapon": item_id, ...}}
         if not hasattr(self.run, "equipped_gear"):
             setattr(self.run, "equipped_gear", {})
         self.equipped_gear: dict[str, dict[str, str]] = getattr(self.run, "equipped_gear")
         for member in self.run.party:
             self.equipped_gear.setdefault(member.id, {})
 
-        # Active party member selected to receive purchased gear
         self.selected_member_idx: int = 0
-
-        # Navigation focus: col 0 = Inn & Party, col 1 = Equipment Shop, col 2 = Astral Shrine
         self.active_col: int = 0
         self.col_cursors: list[int] = [0, 0, 0]
 
-        # Clickable hitboxes rebuilt each frame: (col, row_idx, pygame.Rect)
         self.item_rects: list[tuple[int, int, pygame.Rect]] = []
         self.leave_rect = pygame.Rect(SCREEN_WIDTH - 250, SCREEN_HEIGHT - 62, 234, 46)
 
-        self.status_msg = f"Welcome to {self.poi.name}! Rest at the Inn, buy gear, or visit the Astral Shrine."
+        self.status_msg = f"Welcome to {self.poi.name}! Buy potions & gear, rest at the Inn, or visit the Shrine."
 
     # ==========================================================================
     # DATA HELPERS
     # ==========================================================================
 
-    def _get_shop_items(self) -> list[str]:
-        """Return unlocked equipment IDs sorted by tier then price."""
-        unlocked = [
-            item_id
-            for item_id in self.equipment_data
-            if item_id in self.meta.unlocked_equipment
-        ]
-        return sorted(
-            unlocked,
-            key=lambda iid: (self.equipment_data[iid].get("tier", 1), self.equipment_data[iid].get("buy_price", 0)),
-        )
-
-    def _get_shrine_entries(self) -> list[dict[str, Any]]:
-        """Build list of permanent Astral Shard unlocks available at the Town Shrine."""
+    def _get_shop_entries(self) -> list[dict[str, Any]]:
+        """Combine purchasable Consumable Potions and unlocked Equipment."""
         entries: list[dict[str, Any]] = []
 
-        # 1. Party Slot Expansion
+        # 1. Consumable Potions & Tonics
+        for item_id, item in self.items_data.items():
+            if item.get("category") == "consumable" and item.get("buy_price", 0) > 0:
+                entries.append(
+                    {
+                        "kind": "consumable",
+                        "id": item_id,
+                        "name": item["name"],
+                        "slot": "consumable",
+                        "tier": 1,
+                        "buy_price": int(item["buy_price"]),
+                        "subtitle": item["description"],
+                        "bonus_line": f"In Satchel: {self.run.get_item_count(item_id)}",
+                    }
+                )
+
+        # 2. Unlocked Equipment sorted by tier
+        unlocked_eq = sorted(
+            [iid for iid in self.equipment_data if iid in self.meta.unlocked_equipment],
+            key=lambda iid: (self.equipment_data[iid].get("tier", 1), self.equipment_data[iid].get("buy_price", 0)),
+        )
+        for eq_id in unlocked_eq:
+            eq = self.equipment_data[eq_id]
+            entries.append(
+                {
+                    "kind": "equipment",
+                    "id": eq_id,
+                    "name": f"{eq['name']} (T{eq.get('tier', 1)})",
+                    "slot": eq["slot"],
+                    "tier": eq.get("tier", 1),
+                    "buy_price": int(eq.get("buy_price", 50)),
+                    "subtitle": eq["description"],
+                    "bonus_line": self._format_stat_bonuses(eq.get("stat_bonuses", {})),
+                }
+            )
+
+        return entries
+
+    def _get_shrine_entries(self) -> list[dict[str, Any]]:
+        entries: list[dict[str, Any]] = []
+
         slot_cost = self.meta.get_next_party_slot_cost()
         entries.append(
             {
@@ -108,7 +132,6 @@ class TownScene(BaseScene):
             }
         )
 
-        # 2. High-Tier Equipment Blueprints (adds immediately to Town Shop!)
         for item_id, item in self.equipment_data.items():
             if item.get("unlocked_by_default"):
                 continue
@@ -123,7 +146,6 @@ class TownScene(BaseScene):
                 }
             )
 
-        # 3. Unlockable Jobs
         for job_id, job in self.jobs_data.items():
             if job.get("unlocked_by_default") and job_id in self.meta.unlocked_jobs:
                 continue
@@ -138,7 +160,6 @@ class TownScene(BaseScene):
                 }
             )
 
-        # 4. Unlockable Summons (usable immediately if unlocked mid-run!)
         for summon_id, summon in self.summons_data.items():
             entries.append(
                 {
@@ -155,10 +176,9 @@ class TownScene(BaseScene):
 
     def _col_item_count(self, col: int) -> int:
         if col == 0:
-            # Row 0 = Inn Rest, Rows 1..N = Party Members
             return 1 + len(self.run.party)
         if col == 1:
-            return max(1, len(self._get_shop_items()))
+            return max(1, len(self._get_shop_entries()))
         return max(1, len(self._get_shrine_entries()))
 
     def _format_stat_bonuses(self, bonuses: dict[str, int]) -> str:
@@ -174,7 +194,6 @@ class TownScene(BaseScene):
         return ", ".join(parts) if parts else "No stat bonus"
 
     def _apply_item_stats(self, member: Battler, item: dict[str, Any], sign: int = 1) -> None:
-        """Apply (+1) or remove (-1) equipment stat bonuses on a Battler."""
         bonuses = item.get("stat_bonuses", {})
         for stat, val in bonuses.items():
             delta = val * sign
@@ -245,7 +264,6 @@ class TownScene(BaseScene):
             self._activate_selection(self.active_col, self.col_cursors[self.active_col])
 
     def _activate_selection(self, col: int, row_idx: int) -> None:
-        # Column 0: Inn & Party Selection
         if col == 0:
             if row_idx == 0:
                 self._use_inn()
@@ -254,14 +272,16 @@ class TownScene(BaseScene):
                 member = self.run.party[self.selected_member_idx]
                 self.status_msg = f"Selected {member.name} to equip purchased gear."
 
-        # Column 1: Equipment Shop (Gold)
         elif col == 1:
-            shop_items = self._get_shop_items()
-            if not shop_items or row_idx >= len(shop_items):
+            entries = self._get_shop_entries()
+            if not entries or row_idx >= len(entries):
                 return
-            self._buy_and_equip_item(shop_items[row_idx])
+            entry = entries[row_idx]
+            if entry["kind"] == "consumable":
+                self._buy_consumable(entry["id"])
+            else:
+                self._buy_and_equip_item(entry["id"])
 
-        # Column 2: Astral Shrine (Astral Shards)
         elif col == 2:
             shrine_entries = self._get_shrine_entries()
             if not shrine_entries or row_idx >= len(shrine_entries):
@@ -279,11 +299,22 @@ class TownScene(BaseScene):
             self.run.rest_party()
             self.status_msg = f"Rested at {self.poi.name} Inn (-{INN_REST_COST}g). Full HP & MP restored!"
         else:
-            # Free fallback rest if player has less than 15g so they are never stuck
             for member in self.run.party:
                 member.hp = max(member.hp, member.max_hp // 2)
                 member.mp = max(member.mp, member.max_mp // 2)
             self.status_msg = f"Not enough gold ({INN_REST_COST}g) — Innkeeper offered a free cot (50% HP/MP)."
+
+    def _buy_consumable(self, item_id: str) -> None:
+        item = self.items_data[item_id]
+        price = int(item.get("buy_price", 25))
+        if self.run.gold < price:
+            self.status_msg = f"Need {price}g for {item['name']} (You have {self.run.gold}g)."
+            return
+
+        self.run.gold -= price
+        self.run.add_item(item_id, 1)
+        total = self.run.get_item_count(item_id)
+        self.status_msg = f"Bought {item['name']} for {price}g! (Now carrying {total})"
 
     def _buy_and_equip_item(self, item_id: str) -> None:
         item = self.equipment_data[item_id]
@@ -337,7 +368,7 @@ class TownScene(BaseScene):
         elif kind == "equipment":
             if self.meta.unlock_equipment(target_id, self.equipment_data):
                 item_name = self.equipment_data[target_id]["name"]
-                self.status_msg = f"Unlocked {item_name} blueprint! Now available in the Equipment Shop."
+                self.status_msg = f"Unlocked {item_name} blueprint! Now available in the Supply Shop."
             else:
                 self.status_msg = f"Need {cost} Astral Shards (You have {self.meta.astral_shards})."
 
@@ -350,7 +381,6 @@ class TownScene(BaseScene):
 
         elif kind == "summon":
             if self.meta.unlock_summon(target_id, self.summons_data):
-                # Also grant the newly unlocked summon immediately to the current run's party!
                 if target_id not in self.run.equipped_summons:
                     self.run.equipped_summons.append(target_id)
                 for member in self.run.party:
@@ -388,14 +418,12 @@ class TownScene(BaseScene):
         title = self.title_font.render(f"Town of {self.poi.name}", True, COLORS["gold"])
         surface.blit(title, (bar.x + 18, bar.y + 14))
 
-        # Gold Pill
         gold_pill = pygame.Rect(bar.right - 490, bar.y + 10, 220, 38)
         pygame.draw.rect(surface, (52, 48, 34), gold_pill, border_radius=8)
         pygame.draw.rect(surface, COLORS["gold"], gold_pill, width=2, border_radius=8)
         gold_surf = self.header_font.render(f"Run Gold: {self.run.gold}g", True, COLORS["gold"])
         surface.blit(gold_surf, gold_surf.get_rect(center=gold_pill.center))
 
-        # Astral Shards Pill
         shard_pill = pygame.Rect(bar.right - 255, bar.y + 10, 238, 38)
         pygame.draw.rect(surface, (46, 42, 66), shard_pill, border_radius=8)
         pygame.draw.rect(surface, COLORS["purple"], shard_pill, width=2, border_radius=8)
@@ -408,11 +436,10 @@ class TownScene(BaseScene):
         pygame.draw.rect(surface, COLORS["panel_bg"], panel, border_radius=10)
         pygame.draw.rect(surface, border_col, panel, width=2, border_radius=10)
 
-        header = self.header_font.render("1. Inn & Active Party", True, COLORS["gold"])
+        header = self.header_font.render("1. Inn, Party & Satchel", True, COLORS["gold"])
         surface.blit(header, (panel.x + 16, panel.y + 14))
 
-        # Row 0: Inn Rest Card
-        inn_card = pygame.Rect(panel.x + 14, panel.y + 48, panel.width - 28, 72)
+        inn_card = pygame.Rect(panel.x + 14, panel.y + 46, panel.width - 28, 66)
         self.item_rects.append((0, 0, inn_card))
         is_inn_cursor = self.active_col == 0 and self.col_cursors[0] == 0
 
@@ -423,16 +450,18 @@ class TownScene(BaseScene):
         inn_title = self.body_font.render("Rest at Town Inn", True, COLORS["green"])
         cost_lbl = self.small_font.render(f"{INN_REST_COST} Gold", True, COLORS["gold"])
         inn_desc = self.small_font.render("Fully restores party HP & MP.", True, COLORS["text_light"])
-        surface.blit(inn_title, (inn_card.x + 12, inn_card.y + 12))
-        surface.blit(cost_lbl, (inn_card.right - cost_lbl.get_width() - 12, inn_card.y + 14))
-        surface.blit(inn_desc, (inn_card.x + 12, inn_card.y + 42))
+        surface.blit(inn_title, (inn_card.x + 12, inn_card.y + 10))
+        surface.blit(cost_lbl, (inn_card.right - cost_lbl.get_width() - 12, inn_card.y + 12))
+        surface.blit(inn_desc, (inn_card.x + 12, inn_card.y + 38))
 
-        # Rows 1..N: Party Member Gear & Stats Cards
         sub = self.small_font.render("Select hero to equip purchased gear:", True, COLORS["text_muted"])
-        surface.blit(sub, (panel.x + 16, panel.y + 132))
+        surface.blit(sub, (panel.x + 16, panel.y + 120))
+
+        card_h = 74 if len(self.run.party) >= 4 else 82
+        card_gap = 78 if len(self.run.party) >= 4 else 88
 
         for idx, member in enumerate(self.run.party):
-            card = pygame.Rect(panel.x + 14, panel.y + 156 + idx * 96, panel.width - 28, 88)
+            card = pygame.Rect(panel.x + 14, panel.y + 142 + idx * card_gap, panel.width - 28, card_h)
             self.item_rects.append((0, idx + 1, card))
 
             is_cursor = self.active_col == 0 and self.col_cursors[0] == idx + 1
@@ -450,16 +479,15 @@ class TownScene(BaseScene):
                 True,
                 COLORS["text_light"],
             )
-            surface.blit(name_surf, (card.x + 10, card.y + 8))
+            surface.blit(name_surf, (card.x + 10, card.y + 6))
 
-            hp_mp = f"HP {member.hp}/{member.max_hp}   MP {member.mp}/{member.max_mp}"
+            hp_mp = f"HP {member.hp}/{member.max_hp}  MP {member.mp}/{member.max_mp}"
             hp_surf = self.small_font.render(hp_mp, True, COLORS["green"])
-            surface.blit(hp_surf, (card.right - hp_surf.get_width() - 10, card.y + 10))
+            surface.blit(hp_surf, (card.right - hp_surf.get_width() - 10, card.y + 8))
 
             stats_txt = f"ATK {member.atk}  DEF {member.defense}  MAG {member.mag}  SPD {member.speed}"
-            surface.blit(self.small_font.render(stats_txt, True, COLORS["text_muted"]), (card.x + 10, card.y + 34))
+            surface.blit(self.small_font.render(stats_txt, True, COLORS["text_muted"]), (card.x + 10, card.y + 30))
 
-            # Equipped items line
             gear = self.equipped_gear.get(member.id, {})
             wpn = self.equipment_data[gear["weapon"]]["name"] if "weapon" in gear else "—"
             arm = self.equipment_data[gear["armor"]]["name"] if "armor" in gear else "—"
@@ -467,7 +495,32 @@ class TownScene(BaseScene):
             gear_txt = f"Wpn: {wpn} | Arm: {arm} | Acc: {acc}"
             if len(gear_txt) > 52:
                 gear_txt = gear_txt[:49] + "..."
-            surface.blit(self.small_font.render(gear_txt, True, COLORS["blue"]), (card.x + 10, card.y + 58))
+            surface.blit(self.small_font.render(gear_txt, True, COLORS["blue"]), (card.x + 10, card.y + 52))
+
+        # Satchel & Alchemy Materials summary footer inside left panel
+        satchel_box = pygame.Rect(panel.x + 14, panel.bottom - 76, panel.width - 28, 64)
+        pygame.draw.rect(surface, (28, 32, 44), satchel_box, border_radius=8)
+        pygame.draw.rect(surface, (66, 74, 96), satchel_box, width=1, border_radius=8)
+
+        potions = [
+            f"{self.items_data[iid]['name']} x{qty}"
+            for iid, qty in self.run.inventory.items()
+            if iid in self.items_data and self.items_data[iid].get("category") == "consumable"
+        ]
+        mats = [
+            f"{self.items_data[iid]['name']} x{qty}"
+            for iid, qty in self.run.inventory.items()
+            if iid in self.items_data and self.items_data[iid].get("category") == "material"
+        ]
+        pot_line = "Potions: " + (", ".join(potions) if potions else "None")
+        mat_line = "Alchemy Drops: " + (", ".join(mats) if mats else "None yet")
+        if len(pot_line) > 54:
+            pot_line = pot_line[:51] + "..."
+        if len(mat_line) > 54:
+            mat_line = mat_line[:51] + "..."
+
+        surface.blit(self.small_font.render(pot_line, True, COLORS["green"]), (satchel_box.x + 10, satchel_box.y + 10))
+        surface.blit(self.small_font.render(mat_line, True, COLORS["gold"]), (satchel_box.x + 10, satchel_box.y + 34))
 
     def _draw_shop_column(self, surface: pygame.Surface) -> None:
         panel = pygame.Rect(422, 86, 420, 556)
@@ -476,55 +529,52 @@ class TownScene(BaseScene):
         pygame.draw.rect(surface, border_col, panel, width=2, border_radius=10)
 
         target_hero = self.run.party[self.selected_member_idx]
-        header = self.header_font.render("2. Equipment Shop (Gold)", True, COLORS["gold"])
+        header = self.header_font.render("2. Supply & Gear Shop (Gold)", True, COLORS["gold"])
         surface.blit(header, (panel.x + 16, panel.y + 14))
 
         sub = self.small_font.render(
-            f"Equipping onto: {target_hero.name} (50% trade-in on replaced gear)",
+            f"Potions go to Satchel | Gear equips to {target_hero.name}",
             True,
             COLORS["blue"],
         )
         surface.blit(sub, (panel.x + 16, panel.y + 42))
 
-        shop_items = self._get_shop_items()
+        entries = self._get_shop_entries()
         max_visible = 5
-        cursor = min(self.col_cursors[1], max(0, len(shop_items) - 1))
-        scroll_offset = max(0, min(cursor - 2, len(shop_items) - max_visible))
+        cursor = min(self.col_cursors[1], max(0, len(entries) - 1))
+        scroll_offset = max(0, min(cursor - 2, len(entries) - max_visible))
 
-        if len(shop_items) > max_visible:
-            cnt = self.small_font.render(f"({cursor + 1}/{len(shop_items)})", True, COLORS["text_muted"])
+        if len(entries) > max_visible:
+            cnt = self.small_font.render(f"({cursor + 1}/{len(entries)})", True, COLORS["text_muted"])
             surface.blit(cnt, (panel.right - cnt.get_width() - 16, panel.y + 16))
 
         member_gear = self.equipped_gear.get(target_hero.id, {})
 
-        for visible_idx in range(min(max_visible, len(shop_items))):
-            item_idx = scroll_offset + visible_idx
-            item_id = shop_items[item_idx]
-            item = self.equipment_data[item_id]
+        for visible_idx in range(min(max_visible, len(entries))):
+            entry_idx = scroll_offset + visible_idx
+            entry = entries[entry_idx]
 
             card = pygame.Rect(panel.x + 14, panel.y + 68 + visible_idx * 94, panel.width - 28, 84)
-            self.item_rects.append((1, item_idx, card))
+            self.item_rects.append((1, entry_idx, card))
 
-            is_cursor = self.active_col == 1 and self.col_cursors[1] == item_idx
-            already_equipped = member_gear.get(item["slot"]) == item_id
+            is_cursor = self.active_col == 1 and self.col_cursors[1] == entry_idx
+            is_consumable = entry["kind"] == "consumable"
+            already_equipped = (not is_consumable) and member_gear.get(entry["slot"]) == entry["id"]
 
             bg = (56, 64, 92) if is_cursor else ((40, 56, 48) if already_equipped else (42, 47, 65))
             pygame.draw.rect(surface, bg, card, border_radius=8)
             if is_cursor:
                 pygame.draw.rect(surface, COLORS["gold"], card, width=2, border_radius=8)
 
-            slot_tag = SLOT_LABELS.get(item["slot"], "GEAR")
-            title_surf = self.body_font.render(
-                f"[{slot_tag}] {item['name']} (T{item.get('tier', 1)})",
-                True,
-                COLORS["text_light"],
-            )
+            slot_tag = SLOT_LABELS.get(entry["slot"], "GEAR")
+            title_col = COLORS["green"] if is_consumable else COLORS["text_light"]
+            title_surf = self.body_font.render(f"[{slot_tag}] {entry['name']}", True, title_col)
             surface.blit(title_surf, (card.x + 12, card.y + 10))
 
             if already_equipped:
                 price_surf = self.small_font.render("EQUIPPED", True, COLORS["green"])
             else:
-                price = int(item.get("buy_price", 50))
+                price = entry["buy_price"]
                 can_afford = self.run.gold >= price
                 price_surf = self.small_font.render(
                     f"{price}g",
@@ -533,9 +583,9 @@ class TownScene(BaseScene):
                 )
             surface.blit(price_surf, (card.right - price_surf.get_width() - 12, card.y + 12))
 
-            bonus_str = self._format_stat_bonuses(item.get("stat_bonuses", {}))
-            surface.blit(self.small_font.render(bonus_str, True, COLORS["green"]), (card.x + 12, card.y + 36))
-            surface.blit(self.small_font.render(item["description"], True, COLORS["text_muted"]), (card.x + 12, card.y + 58))
+            bonus_col = COLORS["blue"] if is_consumable else COLORS["green"]
+            surface.blit(self.small_font.render(entry["bonus_line"], True, bonus_col), (card.x + 12, card.y + 36))
+            surface.blit(self.small_font.render(entry["subtitle"], True, COLORS["text_muted"]), (card.x + 12, card.y + 58))
 
     def _draw_shrine_column(self, surface: pygame.Surface) -> None:
         panel = pygame.Rect(858, 86, 406, 556)

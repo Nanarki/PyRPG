@@ -18,7 +18,7 @@ from settings import COLORS, CONTROLS, SCREEN_HEIGHT, SCREEN_WIDTH
 
 @dataclass
 class FloatingPopup:
-    """Floating combat text (damage numbers, heals, or CTB delay indicators)."""
+    """Floating combat text (damage numbers, heals, MP recovery, or CTB shifts)."""
 
     text: str
     x: float
@@ -37,9 +37,8 @@ class FloatingPopup:
 
 
 class BattleScene(BaseScene):
-    """Octopath-inspired 2D side-view battle scene powered by FFX CTB turn logic."""
+    """Octopath-inspired 2D side-view battle scene with FFX CTB turn order & items."""
 
-    # Staggered stage coordinates (Octopath-style depth formation)
     ENEMY_SLOTS = [
         (300, 235),
         (210, 325),
@@ -59,13 +58,16 @@ class BattleScene(BaseScene):
         party: list[Battler] | None = None,
         enemies: list[Battler] | None = None,
         abilities_data: dict[str, Any] | None = None,
-        on_battle_end: Callable[[str, dict[str, int]], None] | None = None,
+        inventory: dict[str, int] | None = None,
+        on_battle_end: Callable[[str, dict[str, Any]], None] | None = None,
     ) -> None:
         super().__init__(manager)
         self.on_battle_end = on_battle_end
 
         jobs_data = load_json_data("jobs.json")
         resolved_abilities = abilities_data or load_json_data("abilities.json")
+        items_data = load_json_data("items.json")
+        resolved_inventory = inventory if inventory is not None else {"health_potion": 2, "mana_tonic": 1}
 
         if party is None:
             party = [
@@ -79,17 +81,25 @@ class BattleScene(BaseScene):
 
         self.party = party
         self.enemies = enemies
-        self.engine = CTBBattleEngine(self.party, self.enemies, resolved_abilities)
+        self.engine = CTBBattleEngine(
+            self.party,
+            self.enemies,
+            abilities_data=resolved_abilities,
+            items_data=items_data,
+            inventory=resolved_inventory,
+        )
 
         # Fonts
         self.title_font = pygame.font.Font(None, 44)
-        self.header_font = pygame.font.Font(None, 30)
+        self.header_font = pygame.font.Font(None, 28)
         self.body_font = pygame.font.Font(None, 24)
         self.small_font = pygame.font.Font(None, 20)
 
-        # UI State: "select_ability" | "select_target" | "enemy_turn" | "battle_over"
-        self.state = "select_ability"
-        self.selected_ability_idx = 0
+        # Command mode: "abilities" or "items"
+        self.command_mode = "abilities"
+        # UI State: "select_command" | "select_target" | "enemy_turn" | "battle_over"
+        self.state = "select_command"
+        self.selected_command_idx = 0
         self.selected_target_idx = 0
         self.valid_targets: list[Battler] = []
 
@@ -98,12 +108,14 @@ class BattleScene(BaseScene):
         self.enemy_turn_timer = 0.0
         self.flash_timers: dict[str, float] = {}
         self.popups: list[FloatingPopup] = []
-        self.combat_log: list[str] = ["Battle started! Choose an ability."]
+        self.combat_log: list[str] = ["Battle started! Choose an Ability or press TAB for Items."]
         self.battle_outcome: str | None = None
-        self.rewards: dict[str, int] = {"xp": 0, "astral_shards": 0}
+        self.rewards: dict[str, Any] = {"xp": 0, "astral_shards": 0, "items": {}}
 
-        # Cached clickable rectangles: list of (ability_index, pygame.Rect)
-        self.ability_rects: list[tuple[int, pygame.Rect]] = []
+        # Cached clickable rectangles
+        self.command_rects: list[tuple[int, pygame.Rect]] = []
+        self.tab_ability_rect = pygame.Rect(34, 538, 125, 28)
+        self.tab_item_rect = pygame.Rect(166, 538, 125, 28)
         self.battler_rects: dict[str, pygame.Rect] = {}
 
         self._prepare_next_turn()
@@ -128,6 +140,7 @@ class BattleScene(BaseScene):
                 abilities=["quick_jab", "slash"],
                 xp_reward=45,
                 shard_reward=12,
+                drop_table=[{"item_id": "beast_fang", "chance": 0.65}],
             ),
             Battler(
                 id="e2",
@@ -146,6 +159,7 @@ class BattleScene(BaseScene):
                 abilities=["slash", "delay_strike"],
                 xp_reward=65,
                 shard_reward=18,
+                drop_table=[{"item_id": "golem_core", "chance": 0.5}],
             ),
             Battler(
                 id="e3",
@@ -164,6 +178,7 @@ class BattleScene(BaseScene):
                 abilities=["chrono_bolt", "slow_field"],
                 xp_reward=50,
                 shard_reward=15,
+                drop_table=[{"item_id": "aether_dust", "chance": 0.65}],
             ),
         ]
 
@@ -190,8 +205,9 @@ class BattleScene(BaseScene):
             return
 
         if active.team == "party":
-            self.state = "select_ability"
-            self.selected_ability_idx = 0
+            self.state = "select_command"
+            self.command_mode = "abilities"
+            self.selected_command_idx = 0
             self.valid_targets = []
         else:
             self.state = "enemy_turn"
@@ -215,12 +231,28 @@ class BattleScene(BaseScene):
             x, y = self._get_battler_center(target_id)
             self.popups.append(FloatingPopup(f"+{heal} HP", x, y - 45, COLORS["green"]))
 
+        for target_id, mp_gain in result.mp_restored.items():
+            x, y = self._get_battler_center(target_id)
+            self.popups.append(FloatingPopup(f"+{mp_gain} MP", x, y - 65, COLORS["blue"]))
+
         for target_id, shift in result.ctb_shifts.items():
             x, y = self._get_battler_center(target_id)
             if shift > 0:
                 self.popups.append(FloatingPopup(f"DELAY +{shift}", x, y - 70, COLORS["gold"]))
             elif shift < 0:
                 self.popups.append(FloatingPopup(f"HASTE {shift}", x, y - 70, COLORS["blue"]))
+
+    def _get_current_command_ids(self, active: Battler) -> list[str]:
+        if self.command_mode == "items":
+            return self.engine.get_usable_consumables()
+        return [ab_id for ab_id in active.abilities if ab_id in self.engine.abilities]
+
+    def _toggle_command_mode(self, new_mode: str | None = None) -> None:
+        if new_mode is not None:
+            self.command_mode = new_mode
+        else:
+            self.command_mode = "items" if self.command_mode == "abilities" else "abilities"
+        self.selected_command_idx = 0
 
     # ==========================================================================
     # INPUT HANDLING (KEYBOARD + MOUSE)
@@ -241,77 +273,98 @@ class BattleScene(BaseScene):
                     self.manager.pop()
                 return
 
-            if self.state == "select_ability":
-                self._handle_ability_input(event)
+            if self.state == "select_command":
+                self._handle_command_input(event)
             elif self.state == "select_target":
                 self._handle_target_input(event)
 
-    def _handle_ability_input(self, event: pygame.event.Event) -> None:
+    def _handle_command_input(self, event: pygame.event.Event) -> None:
         active = self.engine.get_active_battler()
         if not active or active.team != "party":
             return
 
-        # Filter to abilities registered in engine (safely ignores missing IDs)
-        abilities = [ab_id for ab_id in active.abilities if ab_id in self.engine.abilities]
-        if not abilities:
-            return
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_TAB or event.key in CONTROLS["left"] or event.key in CONTROLS["right"]:
+                self._toggle_command_mode()
+                return
 
-        self.selected_ability_idx = min(self.selected_ability_idx, len(abilities) - 1)
+        commands = self._get_current_command_ids(active)
+        if commands:
+            self.selected_command_idx = min(self.selected_command_idx, len(commands) - 1)
 
         if event.type == pygame.KEYDOWN:
+            if not commands:
+                return
             if event.key in CONTROLS["up"]:
-                self.selected_ability_idx = (self.selected_ability_idx - 1) % len(abilities)
+                self.selected_command_idx = (self.selected_command_idx - 1) % len(commands)
             elif event.key in CONTROLS["down"]:
-                self.selected_ability_idx = (self.selected_ability_idx + 1) % len(abilities)
+                self.selected_command_idx = (self.selected_command_idx + 1) % len(commands)
             elif event.key in CONTROLS["confirm"]:
-                self._confirm_ability_choice(active, abilities[self.selected_ability_idx])
+                self._confirm_command_choice(active, commands[self.selected_command_idx])
 
         elif event.type == pygame.MOUSEMOTION:
-            for ab_idx, rect in self.ability_rects:
+            for cmd_idx, rect in self.command_rects:
                 if rect.collidepoint(event.pos):
-                    self.selected_ability_idx = ab_idx
+                    self.selected_command_idx = cmd_idx
 
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            for ab_idx, rect in self.ability_rects:
-                if rect.collidepoint(event.pos):
-                    self.selected_ability_idx = ab_idx
-                    self._confirm_ability_choice(active, abilities[ab_idx])
+            if self.tab_ability_rect.collidepoint(event.pos):
+                self._toggle_command_mode("abilities")
+                return
+            if self.tab_item_rect.collidepoint(event.pos):
+                self._toggle_command_mode("items")
+                return
+            for cmd_idx, rect in self.command_rects:
+                if rect.collidepoint(event.pos) and commands:
+                    self.selected_command_idx = cmd_idx
+                    self._confirm_command_choice(active, commands[cmd_idx])
+                    break
 
-    def _confirm_ability_choice(self, active: Battler, ability_id: str) -> None:
-        ability = self.engine.abilities[ability_id]
-        if active.mp < ability.get("mp_cost", 0):
-            self._push_log(f"Not enough MP for {ability['name']}!")
-            return
-
-        targets = self.engine.get_valid_targets(active, ability_id)
-        if not targets:
-            self._push_log("No valid targets available.")
-            return
-
-        self.valid_targets = targets
-        self.selected_target_idx = 0
-        self.state = "select_target"
+    def _confirm_command_choice(self, active: Battler, command_id: str) -> None:
+        if self.command_mode == "items":
+            item = self.engine.items[command_id]
+            targets = self.engine.get_valid_item_targets(active, command_id)
+            if not targets:
+                self._push_log(f"No valid target for {item['name']}!")
+                return
+            self.valid_targets = targets
+            self.selected_target_idx = 0
+            self.state = "select_target"
+        else:
+            ability = self.engine.abilities[command_id]
+            if active.mp < ability.get("mp_cost", 0):
+                self._push_log(f"Not enough MP for {ability['name']}!")
+                return
+            targets = self.engine.get_valid_targets(active, command_id)
+            if not targets:
+                self._push_log("No valid targets available.")
+                return
+            self.valid_targets = targets
+            self.selected_target_idx = 0
+            self.state = "select_target"
 
     def _handle_target_input(self, event: pygame.event.Event) -> None:
         active = self.engine.get_active_battler()
         if not active:
             return
 
-        abilities = [ab_id for ab_id in active.abilities if ab_id in self.engine.abilities]
-        ability_id = abilities[self.selected_ability_idx]
-        ability = self.engine.abilities[ability_id]
-        is_multi = ability["target"] in ("all_enemies", "all_allies", "self")
+        commands = self._get_current_command_ids(active)
+        command_id = commands[self.selected_command_idx]
+        is_multi = False
+        if self.command_mode == "abilities":
+            ability = self.engine.abilities[command_id]
+            is_multi = ability["target"] in ("all_enemies", "all_allies", "self")
 
         if event.type == pygame.KEYDOWN:
             if event.key in CONTROLS["cancel"]:
-                self.state = "select_ability"
+                self.state = "select_command"
                 self.valid_targets = []
             elif not is_multi and (event.key in CONTROLS["up"] or event.key in CONTROLS["left"]):
                 self.selected_target_idx = (self.selected_target_idx - 1) % len(self.valid_targets)
             elif not is_multi and (event.key in CONTROLS["down"] or event.key in CONTROLS["right"]):
                 self.selected_target_idx = (self.selected_target_idx + 1) % len(self.valid_targets)
             elif event.key in CONTROLS["confirm"]:
-                self._execute_player_turn(active, ability_id)
+                self._execute_player_turn(active, command_id)
 
         elif event.type == pygame.MOUSEMOTION and not is_multi:
             for idx, target in enumerate(self.valid_targets):
@@ -321,22 +374,25 @@ class BattleScene(BaseScene):
 
         elif event.type == pygame.MOUSEBUTTONDOWN:
             if event.button == 3:
-                self.state = "select_ability"
+                self.state = "select_command"
                 self.valid_targets = []
             elif event.button == 1:
                 if is_multi:
-                    self._execute_player_turn(active, ability_id)
+                    self._execute_player_turn(active, command_id)
                 else:
                     for idx, target in enumerate(self.valid_targets):
                         rect = self.battler_rects.get(target.id)
                         if rect and rect.collidepoint(event.pos):
                             self.selected_target_idx = idx
-                            self._execute_player_turn(active, ability_id)
+                            self._execute_player_turn(active, command_id)
                             break
 
-    def _execute_player_turn(self, active: Battler, ability_id: str) -> None:
+    def _execute_player_turn(self, active: Battler, command_id: str) -> None:
         target = self.valid_targets[self.selected_target_idx]
-        result = self.engine.execute_ability(active.id, ability_id, target.id)
+        if self.command_mode == "items":
+            result = self.engine.execute_item(active.id, command_id, target.id)
+        else:
+            result = self.engine.execute_ability(active.id, command_id, target.id)
         self._apply_action_result(result)
         self.valid_targets = []
         self._prepare_next_turn()
@@ -392,7 +448,6 @@ class BattleScene(BaseScene):
             self._draw_battle_over_overlay(surface)
 
     def _draw_backdrop(self, surface: pygame.Surface) -> None:
-        """Octopath-inspired moody twilight horizon and tiled stone arena floor."""
         surface.fill((18, 20, 30))
 
         pygame.draw.rect(surface, (26, 30, 46), pygame.Rect(0, 0, SCREEN_WIDTH, 210))
@@ -421,11 +476,12 @@ class BattleScene(BaseScene):
             self.battler_rects[enemy.id] = rect
 
         for idx, member in enumerate(self.party):
-            if not member.is_alive:
+            # Allow targeting knocked-out allies when using Phoenix Ash
+            is_targeted = member.id in highlighted_target_ids
+            if not member.is_alive and not is_targeted:
                 continue
             cx, cy = self.PARTY_SLOTS[idx % len(self.PARTY_SLOTS)]
             is_active = active is not None and active.id == member.id
-            is_targeted = member.id in highlighted_target_ids
             rect = self._draw_unit_sprite(surface, member, cx, cy, is_active, is_targeted)
             self.battler_rects[member.id] = rect
 
@@ -435,11 +491,14 @@ class BattleScene(BaseScene):
         active = self.engine.get_active_battler()
         if not active:
             return set()
-        abilities = [ab_id for ab_id in active.abilities if ab_id in self.engine.abilities]
-        ability_id = abilities[self.selected_ability_idx]
-        ability = self.engine.abilities[ability_id]
-        if ability["target"] in ("all_enemies", "all_allies", "self"):
-            return {t.id for t in self.valid_targets}
+        commands = self._get_current_command_ids(active)
+        if not commands:
+            return set()
+        command_id = commands[self.selected_command_idx]
+        if self.command_mode == "abilities":
+            ability = self.engine.abilities[command_id]
+            if ability["target"] in ("all_enemies", "all_allies", "self"):
+                return {t.id for t in self.valid_targets}
         return {self.valid_targets[self.selected_target_idx].id}
 
     def _draw_unit_sprite(
@@ -451,8 +510,7 @@ class BattleScene(BaseScene):
         is_active: bool,
         is_targeted: bool,
     ) -> pygame.Rect:
-        """Render a stylized 2D sprite silhouette, shadow, active ring, and HP bar."""
-        bob = int(math.sin(self.anim_time * 4.0 + cx) * (4 if is_active else 2))
+        bob = int(math.sin(self.anim_time * 4.0 + cx) * (4 if is_active else 2)) if unit.is_alive else 0
         is_enemy = unit.team == "enemy"
         width = 76 if is_enemy else 58
         height = 92 if is_enemy else 84
@@ -464,7 +522,9 @@ class BattleScene(BaseScene):
             aura_rect = shadow_rect.inflate(18, 8)
             pygame.draw.ellipse(surface, COLORS["gold"], aura_rect, width=3)
 
-        if unit.id in self.flash_timers:
+        if not unit.is_alive:
+            body_color = (70, 72, 82)
+        elif unit.id in self.flash_timers:
             body_color = (255, 255, 255)
         elif is_enemy:
             body_color = (195, 68, 74) if unit.job_id != "construct" else (140, 120, 165)
@@ -481,8 +541,9 @@ class BattleScene(BaseScene):
         pygame.draw.rect(surface, body_color, body_rect, border_radius=10)
         pygame.draw.rect(surface, (230, 235, 245), body_rect, width=2, border_radius=10)
 
-        eye_x = body_rect.right - 20 if is_enemy else body_rect.left + 10
-        pygame.draw.rect(surface, (245, 245, 255), pygame.Rect(eye_x, body_rect.y + 18, 10, 6), border_radius=2)
+        if unit.is_alive:
+            eye_x = body_rect.right - 20 if is_enemy else body_rect.left + 10
+            pygame.draw.rect(surface, (245, 245, 255), pygame.Rect(eye_x, body_rect.y + 18, 10, 6), border_radius=2)
 
         name_surf = self.small_font.render(unit.name, True, COLORS["text_light"])
         surface.blit(name_surf, (cx - name_surf.get_width() // 2, body_rect.y - 32))
@@ -507,10 +568,6 @@ class BattleScene(BaseScene):
         return body_rect
 
     def _draw_ctb_sidebar(self, surface: pygame.Surface) -> None:
-        """
-        FFX-style Conditional Turn-Based timeline sidebar.
-        Shows baseline order vs. live preview when hovering over an ability or target.
-        """
         panel = pygame.Rect(SCREEN_WIDTH - 275, 16, 255, 305)
         pygame.draw.rect(surface, COLORS["panel_bg"], panel, border_radius=10)
         pygame.draw.rect(surface, COLORS["panel_border"], panel, width=2, border_radius=10)
@@ -559,15 +616,17 @@ class BattleScene(BaseScene):
         if not active or active.team != "party":
             return baseline
 
-        abilities = [ab_id for ab_id in active.abilities if ab_id in self.engine.abilities]
-        if self.state in ("select_ability", "select_target") and abilities:
-            ability_id = abilities[self.selected_ability_idx]
+        commands = self._get_current_command_ids(active)
+        if self.state in ("select_command", "select_target") and commands:
+            command_id = commands[self.selected_command_idx]
+            if self.command_mode == "items":
+                return self.engine.preview_turn_order(steps=8, preview_item_id=command_id)
             target_id = None
             if self.state == "select_target" and self.valid_targets:
                 target_id = self.valid_targets[self.selected_target_idx].id
             return self.engine.preview_turn_order(
                 steps=8,
-                preview_ability_id=ability_id,
+                preview_ability_id=command_id,
                 preview_target_id=target_id,
             )
         return baseline
@@ -583,7 +642,6 @@ class BattleScene(BaseScene):
             surface.blit(surf, (log_panel.x + 14, log_panel.y + 10 + idx * 24))
 
     def _draw_bottom_hud(self, surface: pygame.Surface) -> None:
-        """Bottom HUD split into Scrollable Ability Menu (left) and Party Status Cards (right)."""
         hud_top = 530
         hud_height = SCREEN_HEIGHT - hud_top - 14
 
@@ -592,77 +650,109 @@ class BattleScene(BaseScene):
         pygame.draw.rect(surface, COLORS["panel_border"], cmd_panel, width=2, border_radius=10)
 
         active = self.engine.get_active_battler()
-        self.ability_rects.clear()
+        self.command_rects.clear()
 
-        if active and active.team == "party" and self.state in ("select_ability", "select_target"):
-            abilities = [ab_id for ab_id in active.abilities if ab_id in self.engine.abilities]
-            title_text = f"{active.name}'s Turn — Select Ability"
-            if self.state == "select_target":
-                title_text = "Select Target (ENTER to Confirm, ESC to Back)"
-            header = self.header_font.render(title_text, True, COLORS["gold"])
-            surface.blit(header, (cmd_panel.x + 16, cmd_panel.y + 10))
+        if active and active.team == "party" and self.state in ("select_command", "select_target"):
+            # Draw Abilities / Items Mode Tabs
+            ab_active = self.command_mode == "abilities"
+            it_active = self.command_mode == "items"
 
-            # Scrollable window showing up to 3 rows comfortably above description footer
-            max_visible = 3
-            total_abilities = len(abilities)
-            scroll_offset = max(0, min(self.selected_ability_idx - 1, total_abilities - max_visible))
+            pygame.draw.rect(surface, (62, 70, 98) if ab_active else (38, 42, 58), self.tab_ability_rect, border_radius=6)
+            if ab_active:
+                pygame.draw.rect(surface, COLORS["gold"], self.tab_ability_rect, width=1, border_radius=6)
+            ab_lbl = self.small_font.render("Abilities", True, COLORS["gold"] if ab_active else COLORS["text_muted"])
+            surface.blit(ab_lbl, ab_lbl.get_rect(center=self.tab_ability_rect.center))
 
-            if total_abilities > max_visible:
-                scroll_hint = self.small_font.render(
-                    f"({self.selected_ability_idx + 1}/{total_abilities})",
-                    True,
-                    COLORS["text_muted"],
+            usable_count = sum(
+                qty for iid, qty in self.engine.inventory.items()
+                if iid in self.engine.items and self.engine.items[iid].get("category") == "consumable"
+            )
+            pygame.draw.rect(surface, (62, 70, 98) if it_active else (38, 42, 58), self.tab_item_rect, border_radius=6)
+            if it_active:
+                pygame.draw.rect(surface, COLORS["green"], self.tab_item_rect, width=1, border_radius=6)
+            it_lbl = self.small_font.render(
+                f"Items ({usable_count})",
+                True,
+                COLORS["green"] if it_active else COLORS["text_muted"],
+            )
+            surface.blit(it_lbl, it_lbl.get_rect(center=self.tab_item_rect.center))
+
+            hint_txt = f"{active.name} [TAB: Switch]" if self.state == "select_command" else "Pick Target [ESC: Back]"
+            hint_surf = self.small_font.render(hint_txt, True, COLORS["text_light"])
+            surface.blit(hint_surf, (cmd_panel.right - hint_surf.get_width() - 16, cmd_panel.y + 14))
+
+            commands = self._get_current_command_ids(active)
+            if not commands:
+                empty_msg = "No consumable potions in satchel! Press TAB for Abilities."
+                empty_surf = self.body_font.render(empty_msg, True, COLORS["text_muted"])
+                surface.blit(empty_surf, (cmd_panel.x + 18, cmd_panel.y + 62))
+            else:
+                max_visible = 3
+                total_cmds = len(commands)
+                scroll_offset = max(0, min(self.selected_command_idx - 1, total_cmds - max_visible))
+
+                for visible_row in range(min(max_visible, total_cmds)):
+                    cmd_idx = scroll_offset + visible_row
+                    cmd_id = commands[cmd_idx]
+                    row_rect = pygame.Rect(
+                        cmd_panel.x + 14,
+                        cmd_panel.y + 42 + visible_row * 34,
+                        cmd_panel.width - 28,
+                        30,
+                    )
+                    self.command_rects.append((cmd_idx, row_rect))
+
+                    is_selected = cmd_idx == self.selected_command_idx
+                    if is_selected:
+                        pygame.draw.rect(surface, (60, 68, 96), row_rect, border_radius=6)
+                        pygame.draw.rect(surface, COLORS["gold"], row_rect, width=1, border_radius=6)
+
+                    prefix = "▶ " if is_selected else "   "
+                    if self.command_mode == "items":
+                        item = self.engine.items[cmd_id]
+                        qty = self.engine.inventory.get(cmd_id, 0)
+                        name_surf = self.body_font.render(f"{prefix}{item['name']}", True, COLORS["green"])
+                        surface.blit(name_surf, (row_rect.x + 8, row_rect.y + 5))
+
+                        delay = item.get("delay_multiplier", 0.75)
+                        meta_surf = self.small_font.render(f"[Fast x{delay:.2f}]   x{qty}", True, COLORS["gold"])
+                        surface.blit(meta_surf, (row_rect.right - meta_surf.get_width() - 12, row_rect.y + 7))
+                    else:
+                        ab = self.engine.abilities[cmd_id]
+                        can_afford = active.mp >= ab.get("mp_cost", 0)
+                        is_summon = ab["name"].startswith("Summon:")
+                        name_col = (
+                            COLORS["text_muted"]
+                            if not can_afford
+                            else (COLORS["purple"] if is_summon else COLORS["text_light"])
+                        )
+                        name_surf = self.body_font.render(f"{prefix}{ab['name']}", True, name_col)
+                        surface.blit(name_surf, (row_rect.x + 8, row_rect.y + 5))
+
+                        delay = ab.get("delay_multiplier", 1.0)
+                        speed_label = "Fast" if delay < 0.9 else ("Slow" if delay > 1.15 else "Normal")
+                        mp_cost = ab.get("mp_cost", 0)
+                        meta_surf = self.small_font.render(
+                            f"[{speed_label} x{delay:.2f}]   {mp_cost} MP",
+                            True,
+                            COLORS["blue"] if can_afford else COLORS["red"],
+                        )
+                        surface.blit(meta_surf, (row_rect.right - meta_surf.get_width() - 12, row_rect.y + 7))
+
+                # Footer description
+                current_id = commands[self.selected_command_idx]
+                desc = (
+                    self.engine.items[current_id]["description"]
+                    if self.command_mode == "items"
+                    else self.engine.abilities[current_id]["description"]
                 )
-                surface.blit(scroll_hint, (cmd_panel.right - scroll_hint.get_width() - 16, cmd_panel.y + 14))
-
-            for visible_row in range(min(max_visible, total_abilities)):
-                ab_idx = scroll_offset + visible_row
-                ab_id = abilities[ab_idx]
-                ab = self.engine.abilities[ab_id]
-                row_rect = pygame.Rect(
-                    cmd_panel.x + 14,
-                    cmd_panel.y + 42 + visible_row * 34,
-                    cmd_panel.width - 28,
-                    30,
-                )
-                self.ability_rects.append((ab_idx, row_rect))
-
-                is_selected = ab_idx == self.selected_ability_idx
-                can_afford = active.mp >= ab.get("mp_cost", 0)
-                is_summon = ab["name"].startswith("Summon:")
-
-                if is_selected:
-                    pygame.draw.rect(surface, (60, 68, 96), row_rect, border_radius=6)
-                    pygame.draw.rect(surface, COLORS["gold"], row_rect, width=1, border_radius=6)
-
-                if not can_afford:
-                    name_color = COLORS["text_muted"]
-                elif is_summon:
-                    name_color = COLORS["purple"]
-                else:
-                    name_color = COLORS["text_light"]
-
-                prefix = "▶ " if is_selected else "   "
-                name_surf = self.body_font.render(f"{prefix}{ab['name']}", True, name_color)
-                surface.blit(name_surf, (row_rect.x + 8, row_rect.y + 5))
-
-                delay = ab.get("delay_multiplier", 1.0)
-                speed_label = "Fast" if delay < 0.9 else ("Slow" if delay > 1.15 else "Normal")
-                mp_cost = ab.get("mp_cost", 0)
-                meta_text = f"[{speed_label} x{delay:.2f}]   {mp_cost} MP"
-                meta_color = COLORS["blue"] if can_afford else COLORS["red"]
-                meta_surf = self.small_font.render(meta_text, True, meta_color)
-                surface.blit(meta_surf, (row_rect.right - meta_surf.get_width() - 12, row_rect.y + 7))
-
-            if abilities:
-                selected_ab = self.engine.abilities[abilities[self.selected_ability_idx]]
-                desc_surf = self.small_font.render(selected_ab["description"], True, COLORS["text_muted"])
+                desc_surf = self.small_font.render(desc, True, COLORS["text_muted"])
                 surface.blit(desc_surf, (cmd_panel.x + 16, cmd_panel.bottom - 24))
         else:
             wait_surf = self.header_font.render("Enemy Turn...", True, COLORS["text_muted"])
             surface.blit(wait_surf, (cmd_panel.x + 20, cmd_panel.y + 20))
 
-        # Right Panel: Party HP/MP Status Cards (supports 1 to 4 party slots)
+        # Right Panel: Party HP/MP Status Cards
         status_panel = pygame.Rect(646, hud_top, SCREEN_WIDTH - 666, hud_height)
         pygame.draw.rect(surface, COLORS["panel_bg"], status_panel, border_radius=10)
         pygame.draw.rect(surface, COLORS["panel_border"], status_panel, width=2, border_radius=10)
@@ -739,21 +829,37 @@ class BattleScene(BaseScene):
         overlay.fill((10, 12, 18, 185))
         surface.blit(overlay, (0, 0))
 
-        box = pygame.Rect(SCREEN_WIDTH // 2 - 270, SCREEN_HEIGHT // 2 - 110, 540, 220)
+        box = pygame.Rect(SCREEN_WIDTH // 2 - 290, SCREEN_HEIGHT // 2 - 125, 580, 250)
         pygame.draw.rect(surface, COLORS["panel_bg"], box, border_radius=12)
         border_col = COLORS["gold"] if self.battle_outcome == "victory" else COLORS["red"]
         pygame.draw.rect(surface, border_col, box, width=3, border_radius=12)
 
         headline = "VICTORY!" if self.battle_outcome == "victory" else "DEFEAT"
         head_surf = self.title_font.render(headline, True, border_col)
-        surface.blit(head_surf, head_surf.get_rect(center=(box.centerx, box.y + 48)))
+        surface.blit(head_surf, head_surf.get_rect(center=(box.centerx, box.y + 44)))
 
         if self.battle_outcome == "victory":
             reward_text = f"Earned +{self.rewards['xp']} Run XP   |   +{self.rewards['astral_shards']} Astral Shards"
+            rew_surf = self.body_font.render(reward_text, True, COLORS["text_light"])
+            surface.blit(rew_surf, rew_surf.get_rect(center=(box.centerx, box.y + 102)))
+
+            dropped: dict[str, int] = self.rewards.get("items", {})
+            if dropped:
+                loot_names = [f"+{qty} {self.engine.items[iid]['name']}" for iid, qty in dropped.items()]
+                loot_text = "Enemy Drops: " + ", ".join(loot_names)
+                loot_col = COLORS["green"]
+            else:
+                loot_text = "Enemy Drops: None"
+                loot_col = COLORS["text_muted"]
+            loot_surf = self.body_font.render(loot_text, True, loot_col)
+            surface.blit(loot_surf, loot_surf.get_rect(center=(box.centerx, box.y + 142)))
         else:
-            reward_text = "Your party was wiped out. Return to begin a new run."
-        rew_surf = self.body_font.render(reward_text, True, COLORS["text_light"])
-        surface.blit(rew_surf, rew_surf.get_rect(center=(box.centerx, box.y + 112)))
+            rew_surf = self.body_font.render(
+                "Your party was wiped out. Return to begin a new run.",
+                True,
+                COLORS["text_light"],
+            )
+            surface.blit(rew_surf, rew_surf.get_rect(center=(box.centerx, box.y + 115)))
 
         prompt_surf = self.small_font.render("Press ENTER or Click to Continue", True, COLORS["text_muted"])
-        surface.blit(prompt_surf, prompt_surf.get_rect(center=(box.centerx, box.y + 168)))
+        surface.blit(prompt_surf, prompt_surf.get_rect(center=(box.centerx, box.y + 202)))
