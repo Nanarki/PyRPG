@@ -490,7 +490,8 @@ class CTBBattleEngine:
 
                     # Check shield damage BEFORE applying hit damage so the breaking hit gets 1.75x
                     if is_weak and not target.is_broken and target.shields > 0:
-                        chips = 1 if ability_type == "physical" else (2 if used_bp > 0 else 1)
+                        bonus_chips = int(ability.get("shield_break_bonus", 0))
+                        chips = (1 if ability_type == "physical" else (2 if used_bp > 0 else 1)) + bonus_chips
                         actual_chips = min(target.shields, chips)
                         target.shields -= actual_chips
                         total_shield_loss += actual_chips

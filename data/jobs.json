@@ -62,5 +62,63 @@
       { "job_level": 2, "ability_id": "phantom_flurry" },
       { "job_level": 4, "ability_id": "eclipse_ambush" }
     ]
+  },
+  "elementalist": {
+    "name": "Elementalist",
+    "unlocked_by_default": false,
+    "unlock_cost": 180,
+    "default_hero_name": "Vesper",
+    "description": "Master of Fire, Ice, and Lightning who exploits every elemental weakness.",
+    "base_stats": {
+      "max_hp": 96,
+      "max_mp": 70,
+      "atk": 9,
+      "def": 8,
+      "mag": 21,
+      "speed": 14
+    },
+    "growth_per_level": {
+      "max_hp": 14,
+      "max_mp": 12,
+      "atk": 1,
+      "def": 2,
+      "mag": 5,
+      "speed": 2
+    },
+    "starting_abilities": ["ember_flare", "frost_shard"],
+    "unlockable_abilities": [
+      { "level": 2, "ability_id": "arc_spark" },
+      { "level": 3, "ability_id": "prismatic_nova" },
+      { "level": 4, "ability_id": "glacial_tempest" }
+    ]
+  },
+  "runesmith": {
+    "name": "Runesmith",
+    "unlocked_by_default": false,
+    "unlock_cost": 220,
+    "default_hero_name": "Bram",
+    "description": "Armored artificer whose inscribed hammers shatter enemy shields and hasten allies.",
+    "base_stats": {
+      "max_hp": 135,
+      "max_mp": 45,
+      "atk": 16,
+      "def": 15,
+      "mag": 15,
+      "speed": 11
+    },
+    "growth_per_level": {
+      "max_hp": 22,
+      "max_mp": 8,
+      "atk": 3,
+      "def": 3,
+      "mag": 3,
+      "speed": 1
+    },
+    "starting_abilities": ["rune_strike", "warding_sigil"],
+    "unlockable_abilities": [
+      { "level": 2, "ability_id": "shatter_rune" },
+      { "level": 3, "ability_id": "aegis_bash" },
+      { "level": 4, "ability_id": "overdrive_sigil" }
+    ]
   }
 }

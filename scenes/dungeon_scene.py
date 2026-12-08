@@ -239,7 +239,7 @@ class DungeonScene(BaseScene):
             item_name = self.items_data.get(item_id, {}).get("name", item_id)
             loot_labels.append(f"+{qty} {item_name}")
 
-        for eq_id in chest.equipment:
+        for eq_id in getattr(chest, "equipment", []):
             if eq_id in self.equipment_data:
                 self.run.gear_bag.append(eq_id)
                 loot_labels.append(f"[GEAR] {self.equipment_data[eq_id]['name']}")
@@ -324,7 +324,7 @@ class DungeonScene(BaseScene):
                 if (lvl >= 3 or is_dungeon)
                 else ["mythril_saber", "sanctuary_mace", "hourglass_wand", "titan_gauntlets"]
             )
-            chosen_boss_gear = boss_gear_pool[(lvl + len(self.run.battles_won)) % len(boss_gear_pool)]
+            chosen_boss_gear = boss_gear_pool[(lvl + self.run.battles_won) % len(boss_gear_pool)]
 
             guard_tpl = self.enemies_data.get(
                 "aether_wisp",

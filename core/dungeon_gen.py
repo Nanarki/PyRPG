@@ -10,8 +10,6 @@ DUNGEON_WALKABLE = {"floor", "corridor", "entrance", "exit_stairs"}
 
 @dataclass
 class DungeonRoom:
-    """Rectangular chamber carved into a dungeon floor."""
-
     id: int
     x: int
     y: int
@@ -40,21 +38,18 @@ class DungeonRoom:
 
 @dataclass
 class DungeonChest:
-    """Interactive treasure chest placed during dungeon generation."""
-
     id: str
     x: int
     y: int
     gold: int
     shards: int
     items: dict[str, int] = field(default_factory=dict)
+    equipment: list[str] = field(default_factory=list)
     opened: bool = False
 
 
 @dataclass
 class DungeonFloorDrop:
-    """Loose item drop (herb, monster part, or potion) scattered on the floor."""
-
     id: str
     x: int
     y: int
@@ -65,11 +60,9 @@ class DungeonFloorDrop:
 
 @dataclass
 class DungeonEnemy:
-    """Enemy pack or boss guarding a dungeon room."""
-
     id: str
     name: str
-    archetype: str  # "beast", "spirit", "construct", or "boss"
+    archetype: str
     x: int
     y: int
     danger_level: int
@@ -79,10 +72,8 @@ class DungeonEnemy:
 
 @dataclass
 class DungeonMap:
-    """Pure-Python container for a generated Cave or Dungeon floor."""
-
     name: str
-    poi_type: str  # "cave" or "dungeon"
+    poi_type: str
     danger_level: int
     width: int
     height: int
@@ -130,39 +121,68 @@ class DungeonMap:
         return all(b.defeated for b in bosses)
 
 
-# ==============================================================================
-# LOOT ROLL HELPERS
-# ==============================================================================
-
-def _roll_chest_contents(rng: random.Random, danger_level: int, is_dungeon: bool) -> tuple[int, int, dict[str, int]]:
-    """Generate scaled Gold, Astral Shards, and potions/alchemy drops for a chest."""
+def _roll_chest_contents(
+    rng: random.Random,
+    danger_level: int,
+    is_dungeon: bool,
+    is_boss_chest: bool = False,
+) -> tuple[int, int, dict[str, int], list[str]]:
     gold = rng.randint(20, 40) * danger_level + (25 if is_dungeon else 0)
     shards = rng.randint(8, 16) * danger_level + (10 if is_dungeon else 0)
     items: dict[str, int] = {}
+    equipment: list[str] = []
 
-    # Guaranteed consumable potion or tonic
     consumable_pool = ["health_potion", "mana_tonic"]
     if danger_level >= 2 or is_dungeon:
         consumable_pool.extend(["hi_potion", "aether_elixir"])
     if danger_level >= 3 and is_dungeon:
         consumable_pool.append("phoenix_ash")
 
-    chosen_consumable = rng.choice(consumable_pool)
-    items[chosen_consumable] = 1
+    items[rng.choice(consumable_pool)] = 1
 
-    # 80% chance for 1-2 alchemy crafting materials
     if rng.random() < 0.80:
         mat_pool = ["crimson_herb", "beast_fang", "aether_dust"]
         if danger_level >= 2 or is_dungeon:
             mat_pool.append("golem_core")
-        chosen_mat = rng.choice(mat_pool)
-        items[chosen_mat] = rng.randint(1, 2)
+        items[rng.choice(mat_pool)] = rng.randint(1, 2)
 
-    return gold, shards, items
+    gear_chance = 1.0 if is_boss_chest else (0.50 if is_dungeon else 0.35)
+    if rng.random() < gear_chance:
+        t1_gear = [
+            "iron_blade",
+            "bronze_mace",
+            "oak_staff",
+            "twin_dirks",
+            "iron_cuirass",
+            "scholar_robe",
+            "swift_boots",
+        ]
+        t2_gear = [
+            "mythril_saber",
+            "sanctuary_mace",
+            "hourglass_wand",
+            "aegis_plate",
+            "shadow_cloak",
+            "chrono_orb",
+        ]
+        t3_gear = [
+            "dusk_daggers",
+            "astral_greatsword",
+            "seraph_vestments",
+            "titan_gauntlets",
+        ]
+
+        if is_boss_chest and (danger_level >= 3 or is_dungeon):
+            equipment.append(rng.choice(t2_gear + t3_gear))
+        elif danger_level >= 2 or is_dungeon:
+            equipment.append(rng.choice(t1_gear + t2_gear))
+        else:
+            equipment.append(rng.choice(t1_gear))
+
+    return gold, shards, items, equipment
 
 
 def _roll_floor_drop(rng: random.Random, danger_level: int, is_dungeon: bool) -> tuple[str, int]:
-    """Generate a loose alchemy ingredient or minor potion found on the dungeon floor."""
     weighted_pool = [
         ("crimson_herb", 2),
         ("beast_fang", 1),
@@ -174,10 +194,6 @@ def _roll_floor_drop(rng: random.Random, danger_level: int, is_dungeon: bool) ->
         weighted_pool.append(("golem_core", 1))
     return rng.choice(weighted_pool)
 
-
-# ==============================================================================
-# PROCEDURAL DUNGEON & CAVE GENERATOR
-# ==============================================================================
 
 def _carve_corridor(tiles: list[list[str]], start: tuple[int, int], end: tuple[int, int], rng: random.Random) -> None:
     x1, y1 = start
@@ -229,10 +245,6 @@ def generate_dungeon(
     danger_level: int = 1,
     seed: int | None = None,
 ) -> DungeonMap:
-    """
-    Generate a multi-room Cave or Dungeon floor with random chests,
-    loose floor item drops, patrolling enemies, and a Boss Guardian.
-    """
     actual_seed = seed if seed is not None else random.randint(1000, 999999)
     rng = random.Random(actual_seed)
 
@@ -256,7 +268,6 @@ def generate_dungeon(
         if any(candidate.intersects(existing, padding=2) for existing in rooms):
             continue
 
-        # Carve interior floor tiles
         for ty in range(ry + 1, ry + rh - 1):
             for tx in range(rx + 1, rx + rw - 1):
                 tiles[ty][tx] = "floor"
@@ -265,7 +276,6 @@ def generate_dungeon(
             _carve_corridor(tiles, rooms[-1].center, candidate.center, rng)
         rooms.append(candidate)
 
-    # Sort rooms by distance from room 0 so the Boss sits in the deepest chamber
     start_room = rooms[0]
     spawn_pos = start_room.center
     tiles[spawn_pos[1]][spawn_pos[0]] = "entrance"
@@ -277,7 +287,6 @@ def generate_dungeon(
     boss_room = other_rooms[-1]
     middle_rooms = other_rooms[:-1]
 
-    # Place Exit Stairs one tile above boss center (or right beside it)
     bx, by = boss_room.center
     exit_pos = (bx, max(boss_room.y + 1, by - 1))
     if exit_pos == (bx, by):
@@ -291,7 +300,6 @@ def generate_dungeon(
     floor_drops: list[DungeonFloorDrop] = []
     enemies: list[DungeonEnemy] = []
 
-    # 1. Place Boss Guardian in deepest room
     boss_title = f"Dungeon Warden Lv.{danger_level}" if is_dungeon else f"Cavern Alpha Lv.{danger_level}"
     enemies.append(
         DungeonEnemy(
@@ -305,17 +313,27 @@ def generate_dungeon(
         )
     )
 
-    # Bonus Boss Chest tucked into a corner of the Boss Room
     boss_corners = [
         p for p in boss_room.interior_tiles() if p not in occupied and tiles[p[1]][p[0]] == "floor"
     ]
     if boss_corners:
         cx, cy = rng.choice(boss_corners)
         occupied.add((cx, cy))
-        gold, shards, items = _roll_chest_contents(rng, danger_level + 1, is_dungeon)
-        chests.append(DungeonChest(id="chest_boss", x=cx, y=cy, gold=gold, shards=shards, items=items))
+        gold, shards, items, eq = _roll_chest_contents(
+            rng, danger_level + 1, is_dungeon, is_boss_chest=True
+        )
+        chests.append(
+            DungeonChest(
+                id="chest_boss",
+                x=cx,
+                y=cy,
+                gold=gold,
+                shards=shards,
+                items=items,
+                equipment=eq,
+            )
+        )
 
-    # 2. Populate middle rooms with random Chests, Floor Drops, and Enemies
     enemy_archetypes = [
         ("beast", "Shadow Stalker"),
         ("spirit", "Aether Wisp"),
@@ -328,7 +346,6 @@ def generate_dungeon(
         ]
         rng.shuffle(candidates)
 
-        # Spawn patrolling enemy pack in this room (85% chance)
         if candidates and rng.random() < 0.85:
             ex, ey = candidates.pop()
             occupied.add((ex, ey))
@@ -345,11 +362,12 @@ def generate_dungeon(
                 )
             )
 
-        # Spawn random Treasure Chest (65% chance per room)
-        if candidates and rng.random() < 0.65:
+        if candidates and rng.random() < 0.70:
             cx, cy = candidates.pop()
             occupied.add((cx, cy))
-            gold, shards, items = _roll_chest_contents(rng, danger_level, is_dungeon)
+            gold, shards, items, eq = _roll_chest_contents(
+                rng, danger_level, is_dungeon, is_boss_chest=False
+            )
             chests.append(
                 DungeonChest(
                     id=f"chest_{len(chests)}",
@@ -358,10 +376,10 @@ def generate_dungeon(
                     gold=gold,
                     shards=shards,
                     items=items,
+                    equipment=eq,
                 )
             )
 
-        # Spawn 1-2 loose floor item drops (alchemy herbs, fangs, dust, potions)
         drop_rolls = rng.randint(1, 2) if is_dungeon else rng.randint(0, 2)
         for _ in range(drop_rolls):
             if not candidates:
@@ -394,13 +412,3 @@ def generate_dungeon(
         floor_drops=floor_drops,
         enemies=enemies,
     )
-
-
-if __name__ == "__main__":
-    sample = generate_dungeon("Sunken Reliquary", poi_type="dungeon", danger_level=2, seed=101)
-    print(f"Generated '{sample.name}' ({sample.width}x{sample.height}, {len(sample.rooms)} rooms)")
-    print(f"Chests: {len(sample.chests)} | Floor Drops: {len(sample.floor_drops)} | Enemies: {len(sample.enemies)}")
-    for c in sample.chests:
-        print(f"  Chest {c.id} at ({c.x},{c.y}): {c.gold}g, {c.shards} Shards, items={c.items}")
-    for d in sample.floor_drops:
-        print(f"  Floor Drop {d.id} at ({d.x},{d.y}): {d.quantity}x {d.item_id}")

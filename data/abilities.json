@@ -212,5 +212,70 @@
     "target": "single_enemy",
     "ctb_shift_target": 0,
     "description": "Strikes a target with high-voltage lightning [Lightning]."
+  },
+  "prismatic_nova": {
+    "name": "Prismatic Nova",
+    "type": "magical",
+    "element": "fire",
+    "mp_cost": 18,
+    "power": 1.45,
+    "delay_multiplier": 1.25,
+    "target": "all_enemies",
+    "ctb_shift_target": 0,
+    "description": "Unleashes a multi-colored elemental explosion [Fire] across all foes."
+  },
+  "glacial_tempest": {
+    "name": "Glacial Tempest",
+    "type": "magical",
+    "element": "ice",
+    "mp_cost": 22,
+    "power": 1.55,
+    "delay_multiplier": 1.3,
+    "target": "all_enemies",
+    "ctb_shift_target": 24,
+    "description": "Freezes the entire battlefield [Ice], dealing heavy damage and delaying all foes."
+  },
+  "rune_strike": {
+    "name": "Rune Strike",
+    "type": "physical",
+    "element": "staff",
+    "mp_cost": 5,
+    "power": 1.15,
+    "delay_multiplier": 0.95,
+    "target": "single_enemy",
+    "ctb_shift_target": 0,
+    "description": "Inscribed warhammer blow [Staff] channeling physical and runic force."
+  },
+  "warding_sigil": {
+    "name": "Warding Sigil",
+    "type": "heal",
+    "mp_cost": 14,
+    "power": 1.05,
+    "delay_multiplier": 0.9,
+    "target": "all_allies",
+    "ctb_shift_target": -15,
+    "description": "Etches a protective glyph that heals all allies and nudges their turns forward."
+  },
+  "shatter_rune": {
+    "name": "Shatter Rune",
+    "type": "magical",
+    "element": "lightning",
+    "mp_cost": 14,
+    "power": 1.35,
+    "delay_multiplier": 1.05,
+    "target": "single_enemy",
+    "ctb_shift_target": 22,
+    "shield_break_bonus": 1,
+    "description": "Detonates a fault-line rune [Lightning] that chips an extra shield on weakness hits."
+  },
+  "overdrive_sigil": {
+    "name": "Overdrive Sigil",
+    "type": "control",
+    "mp_cost": 20,
+    "power": 0.0,
+    "delay_multiplier": 0.85,
+    "target": "all_allies",
+    "ctb_shift_target": -35,
+    "description": "Supercharges party momentum, pulling every ally's turn dramatically forward."
   }
 }

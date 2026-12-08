@@ -1,21 +1,24 @@
 {
-  "astral_shards": 297,
+  "astral_shards": 366,
   "max_party_slots": 4,
   "unlocked_jobs": [
     "warrior",
+    "chronomancer",
     "cleric",
-    "chronomancer"
+    "shadowblade",
+    "elementalist",
+    "runesmith"
   ],
   "unlocked_summons": [],
   "unlocked_equipment": [
     "iron_blade",
     "leather_vest",
-    "oak_staff",
-    "swift_boots",
     "bronze_mace",
+    "oak_staff",
     "twin_dirks",
     "iron_cuirass",
-    "scholar_robe"
+    "scholar_robe",
+    "swift_boots"
   ],
   "runs_played": 0,
   "runs_won": 0,
